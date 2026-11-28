@@ -948,7 +948,11 @@ function effectSettings(body) {
   for (const s of specs) sec.append(paramRow(s, c[s.key], b[s.key], v => { c[s.key] = v; edited(); }, v => { c[s.key] = v; rerender(); }));
   for (const [k, label] of [['loop', 'Seamless loop'], ['tile', 'Tiles seamlessly']]) sec.append(h('div', { class: 'param' }, h('label', { class: b[k] !== undefined && b[k] !== c[k] ? 'changed' : '', text: label }),
     h('div', { class: 'wide' }, h('input', { type: 'checkbox', checked: !!c[k], 'aria-label': label, onchange: e => { c[k] = e.target.checked; edited(); } }))));
-  sec.append(h('div', { class: 'param' }, h('label', { text: 'Dither' }), h('div', { class: 'wide' }, h('input', { type: 'checkbox', checked: c.dither, 'aria-label': 'Dither', onchange: e => { c.dither = e.target.checked; edited(); } }), h('span', { class: 'muted', text: 'Pixel mode edge dithering' }))));
+  const PCOL = [['drawn', 'Palette + sprite colors'], ['palette', 'Palette only'], ['free', 'Any color']];
+  const pc = c.pixelColors || 'drawn';
+  sec.append(h('div', { class: 'param' }, h('label', { class: b.pixelColors !== undefined && b.pixelColors !== pc ? 'changed' : '', text: 'Pixel colors' }),
+    h('div', { class: 'wide' }, h('select', { class: 'tin', 'aria-label': 'Pixel colors', onchange: e => { c.pixelColors = e.target.value; edited(); } }, PCOL.map(([v, t]) => h('option', { value: v, selected: v === pc, text: t }))))));
+  sec.append(h('div', { class: 'param' }, h('label', { text: 'Dither' }), h('div', { class: 'wide' }, h('input', { type: 'checkbox', checked: c.dither, 'aria-label': 'Dither', onchange: e => { c.dither = e.target.checked; edited(); } }), h('span', { class: 'muted', text: 'Pixel mode: soft edges and in-between colors' }))));
   sec.append(h('div', { class: 'param' }, h('label', { class: S.base && S.base.seed !== S.cur.seed ? 'changed' : '', text: 'Random seed' }),
     h('div', { class: 'wide' }, h('span', { class: 'mono', text: String(S.cur.seed) }), h('button', { class: 'btn small', onclick: () => { S.cur.seed = Math.floor(Math.random() * 9999) + 1; edited(); } }, 'Reroll'))));
   sec.append(h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn small', onclick: downloadEngines }, 'Download for Godot, Defold + other engines'), h('button', { class: 'btn small', onclick: download }, 'Sprite sheets only'), h('button', { class: 'btn small', onclick: recordVideo }, 'Preview video')));
@@ -1243,7 +1247,7 @@ function changeText(c, eff) {
   const [head, key] = String(c.path).split('.');
   let what = c.path;
   if (head === 'palette') what = 'Color ' + key;
-  else if (head === 'canvas') what = ({ frames: 'Frames', fps: 'Frame rate', size: 'Smooth size', pixelSize: 'Pixel size', mode: 'Mode', loop: 'Seamless loop', tile: 'Tiles', alphaCut: 'Alpha cut', dither: 'Dither' })[key] || key;
+  else if (head === 'canvas') what = ({ frames: 'Frames', fps: 'Frame rate', size: 'Smooth size', pixelSize: 'Pixel size', mode: 'Mode', loop: 'Seamless loop', tile: 'Tiles', alphaCut: 'Alpha cut', dither: 'Dither', pixelColors: 'Pixel colors' })[key] || key;
   else if (head === 'seed') what = 'Random seed';
   else if (c.path === 'layer order') return 'Layer order changed';
   else {

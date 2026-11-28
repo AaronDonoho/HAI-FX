@@ -118,6 +118,12 @@ the engines). It catches regressions that single-effect checks miss.
 - **Effects and templates**: the Studio lists `effects/<id>` index docs and starts new effects from
   `studio/templates.json` (built from `fx/*/effect.json` and `fx/_sprites/*.png` by
   `node tools/templates.mjs`, which also renders every template with checks into `build/templates.png`).
+- **Pixel mode colors** (`canvas.pixelColors`, Effect panel "Pixel colors"): `drawn` (default) locks to the
+  named palette + hex colors set on layers + the colors drawn in the effect's sprites (all of them, or a
+  median-cut 32 for HD sprites); `palette` = named palette only; `free` = no lock. Matching is perceptual
+  (OKLab, hue weighted), and with `dither` on, tones between two colors (a flash fading, light falloff)
+  become an ordered dither of the pair. Layer types whose colors are data (`dataColors`: normals) are
+  never locked. Before v17 the lock used only the named palette, so sprites changed color in Pixel mode.
 - **Sprites**: items of kind `source` `{sid, name, data: PNG data URL ≤256 px, cols?, rows?, frames?}`
   in the effect's items; layers reference them by `sid`. A sprite with cols/rows is an animated
   sheet whose cell advances with the effect frame. Repo sprites live in `fx/_sprites/`, sheets

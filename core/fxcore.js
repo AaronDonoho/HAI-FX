@@ -260,7 +260,7 @@
   // Fill in defaults and coerce; never mutates the input.
   function normalizeEffect(input) {
     const e = JSON.parse(JSON.stringify(input || {}));
-    e.canvas = Object.assign({ size: 128, pixelSize: 48, fps: 30, frames: 24, mode: 'smooth', dither: true, alphaCut: 0.5, loop: false, tile: false }, e.canvas || {});
+    e.canvas = Object.assign({ size: 128, pixelSize: 48, fps: 30, frames: 24, mode: 'smooth', dither: true, alphaCut: 0.5, pixelColors: 'drawn', loop: false, tile: false }, e.canvas || {});
     e.palette = Object.assign({}, e.palette || {});
     e.seed = Number.isFinite(e.seed) ? e.seed : 1;
     e.layers = (e.layers || []).filter(l => l && l.type).map(l => {
@@ -642,30 +642,119 @@
 
   // ---------------------------------------------------------- pixel mode
   const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-  function paletteList(effect) {
-    return Object.entries(effect.palette).map(([name, hex]) => ({ name, rgb: hexToRgb(hex) }));
-  }
-  function nearest(pal, r, g, b) {
-    let best = 0, bd = Infinity;
-    for (let i = 0; i < pal.length; i++) {
-      const c = pal[i].rgb, rm = (r + c[0]) / 2;
-      const dr = r - c[0], dg = g - c[1], db = b - c[2];
-      const d = (2 + rm) * dr * dr + 4 * dg * dg + (3 - rm) * db * db;
-      if (d < bd) { bd = d; best = i; }
+  // The colors Pixel mode may use (canvas.pixelColors):
+  //   'drawn' (default): the named palette, hex colors set directly on layers, and the colors drawn in
+  //            the effect's sprites (all of them for pixel art, a median-cut 32 for HD sprites);
+  //   'palette': the named palette only (strict); 'free': any color (8-bit, no lock).
+  // Tones between two of those colors become an ordered dither of the pair when canvas.dither is on.
+  const SPRITE_COLORS = new WeakMap();
+  function spriteColors(src) {
+    if (!src || !src.data) return [];
+    const hit = SPRITE_COLORS.get(src.data);
+    if (hit) return hit;
+    const counts = new Map(), d = src.data;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 128) continue;
+      const k = (d[i] << 16) | (d[i + 1] << 8) | d[i + 2];
+      counts.set(k, (counts.get(k) || 0) + 1);
     }
+    let cols = [...counts].map(([k, n]) => ({ c: [(k >> 16) / 255, ((k >> 8) & 255) / 255, (k & 255) / 255], n }));
+    if (cols.length > 64) cols = medianCut(cols, 32);
+    const out = cols.map(o => o.c);
+    SPRITE_COLORS.set(src.data, out);
+    return out;
+  }
+  // weighted median cut: split the box with the widest (range x pixel count) until n boxes, average each
+  function medianCut(cols, n) {
+    const boxes = [cols];
+    const span = b => { let best = 0, ch = 0; for (let c = 0; c < 3; c++) { let lo = 1, hi = 0; for (const o of b) { lo = Math.min(lo, o.c[c]); hi = Math.max(hi, o.c[c]); } if (hi - lo > best) { best = hi - lo; ch = c; } } return { r: best, ch }; };
+    while (boxes.length < n) {
+      let bi = -1, bs = 0, bch = 0;
+      boxes.forEach((b, i) => { if (b.length < 2) return; const sp = span(b), w = sp.r * Math.sqrt(b.reduce((a, o) => a + o.n, 0)); if (w > bs) { bs = w; bi = i; bch = sp.ch; } });
+      if (bi < 0) break;
+      const b = boxes[bi].sort((x, y) => x.c[bch] - y.c[bch]), total = b.reduce((a, o) => a + o.n, 0);
+      let acc = 0, cut = 1;
+      for (let i = 0; i < b.length - 1; i++) { acc += b[i].n; if (acc >= total / 2) { cut = i + 1; break; } }
+      boxes.splice(bi, 1, b.slice(0, cut), b.slice(cut));
+    }
+    return boxes.map(b => { const t = b.reduce((a, o) => a + o.n, 0), c = [0, 0, 0]; for (const o of b) for (let k = 0; k < 3; k++) c[k] += o.c[k] * o.n / t; return { c, n: t }; });
+  }
+  function paletteList(effect, sources) {
+    const mode = effect.canvas.pixelColors || 'drawn';
+    // layers whose colors are data (normal maps) keep exact colors
+    if (mode === 'free' || effect.layers.some(l => l.enabled && TYPES[l.type] && TYPES[l.type].dataColors)) return [];
+    const out = Object.entries(effect.palette).map(([name, hex]) => ({ name, rgb: hexToRgb(hex) }));
+    if (mode === 'palette') return out;
+    const seen = new Set(out.map(o => o.rgb.map(v => Math.round(v * 255)).join()));
+    const add = (rgb, name) => { const k = rgb.map(v => Math.round(v * 255)).join(); if (!seen.has(k)) { seen.add(k); out.push({ name, rgb }); } };
+    for (const l of effect.layers) {
+      const T = TYPES[l.type];
+      if (!l.enabled || !T) continue;
+      for (const p of T.params || []) {
+        const v = l.params[p.key];
+        if (p.type === 'color' && typeof v === 'string' && effect.palette[v] === undefined && /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v)) add(hexToRgb(v), v);
+        else if (p.type === 'source' && v && sources && sources[v]) for (const c of spriteColors(sources[v])) add(c, 'sprite:' + v);
+      }
+    }
+    return out;
+  }
+  // nearest palette color by perceptual distance (OKLab), so washed-out and dim tones keep their hue
+  const lin = v => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+  function oklab(r, g, b) {
+    r = lin(r); g = lin(g); b = lin(b);
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    return [0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s];
+  }
+  const labOf = c => c.lab || (c.lab = oklab(c.rgb[0], c.rgb[1], c.rgb[2]));
+  // hue and chroma count double: a tone that keeps its hue reads as the same material
+  const d2 = (p, q) => (p[0] - q[0]) ** 2 + 4 * ((p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2);
+  function nearest(pal, r, g, b) {
+    const q = oklab(r, g, b);
+    let best = 0, bd = Infinity;
+    for (let i = 0; i < pal.length; i++) { const d = d2(q, labOf(pal[i])); if (d < bd) { bd = d; best = i; } }
     return best;
   }
+  // A color between two palette colors (a flash fading out, a tint, light falling off) becomes an
+  // ordered dither of the pair that explains it best: {a, b, t} = use b where the Bayer value < t.
+  function mixOf(pal, r, g, b) {
+    const q = oklab(r, g, b);
+    const ranked = pal.map((c, i) => ({ i, d: d2(q, labOf(c)) })).sort((x, y) => x.d - y.d);
+    const one = { a: ranked[0].i, b: ranked[0].i, t: 0 };
+    if (ranked.length < 2 || ranked[0].d < 0.0036) return one; // within ~0.06 OKLab: the nearest color is close enough
+    let best = null;
+    const K = Math.min(16, ranked.length);
+    for (let x = 0; x < K; x++) for (let y = x + 1; y < K; y++) {
+      const A = labOf(pal[ranked[x].i]), B = labOf(pal[ranked[y].i]);
+      const ab = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], L2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
+      if (L2 < 1e-6) continue;
+      const t = ((q[0] - A[0]) * ab[0] + (q[1] - A[1]) * ab[1] + (q[2] - A[2]) * ab[2]) / L2;
+      if (t <= 0.06 || t >= 0.94) continue;
+      const res = d2(q, [A[0] + ab[0] * t, A[1] + ab[1] * t, A[2] + ab[2] * t]);
+      if (!best || res < best.res) best = { a: ranked[x].i, b: ranked[y].i, t, res };
+    }
+    // only when the pair explains the color clearly better than the nearest single color
+    return best && best.res < ranked[0].d * 0.35 ? best : one;
+  }
   // premultiplied float RGBA -> hard-alpha, palette-locked float RGBA (straight alpha)
-  function pixelize(effect, size, prem) {
-    const pal = paletteList(effect), out = new Float32Array(prem.length);
+  function pixelize(effect, size, prem, sources) {
+    const pal = paletteList(effect, sources), out = new Float32Array(prem.length), memo = new Map();
     const cut = effect.canvas.alphaCut, dither = effect.canvas.dither;
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
-        const i = (y * size + x) * 4, a = prem[i + 3];
-        const thr = dither ? lerp(cut - 0.3, cut + 0.3, (BAYER4[(y & 3) * 4 + (x & 3)] + 0.5) / 16) : cut;
+        const i = (y * size + x) * 4, a = prem[i + 3], bay = (BAYER4[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
+        const thr = dither ? lerp(cut - 0.3, cut + 0.3, bay) : cut;
         if (a < thr || a <= 0.02) continue;
-        const r = prem[i] / a, g = prem[i + 1] / a, b = prem[i + 2] / a;
-        const c = pal.length ? pal[nearest(pal, Math.min(1, r), Math.min(1, g), Math.min(1, b))].rgb : [r, g, b];
+        const r = Math.round(Math.min(1, prem[i] / a) * 255), g = Math.round(Math.min(1, prem[i + 1] / a) * 255), b = Math.round(Math.min(1, prem[i + 2] / a) * 255);
+        let c;
+        if (!pal.length) c = [r / 255, g / 255, b / 255];
+        else {
+          const k = (r << 16) | (g << 8) | b;
+          let m = memo.get(k);
+          if (!m) { m = dither ? mixOf(pal, r / 255, g / 255, b / 255) : { a: nearest(pal, r / 255, g / 255, b / 255), t: 0 }; memo.set(k, m); }
+          c = pal[m.t > bay ? m.b : m.a].rgb;
+        }
         out[i] = c[0]; out[i + 1] = c[1]; out[i + 2] = c[2]; out[i + 3] = 1;
       }
     }
@@ -681,7 +770,7 @@
     const bg = opts.bg ? (typeof opts.bg === 'string' ? hexToRgb(opts.bg) : opts.bg) : null;
     let img;
     if (effect.canvas.mode === 'pixel') {
-      const px = pixelize(effect, size, flatten(size, layers, null));
+      const px = pixelize(effect, size, flatten(size, layers, null), opts.sources);
       img = new Uint8ClampedArray(px.length);
       for (let i = 0; i < px.length; i += 4) {
         const a = px[i + 3];
@@ -732,7 +821,7 @@
     const { size, layers } = renderLayers(effect, frame, opts);
     const images = groups.map(pass => {
       const ls = layers.filter(L => pass.layers.includes(L.id)).map(L => (L.blend === 'replace' ? Object.assign({}, L, { blend: 'normal' }) : L));
-      if (pixel) return straight8FromFloat(pixelize(effect, size, flatten(size, ls, null)));
+      if (pixel) return straight8FromFloat(pixelize(effect, size, flatten(size, ls, null), opts && opts.sources));
       if (pass.blend === 'add') {
         const flat = flatten(size, ls.map(L => Object.assign({}, L, { blend: 'add' })), [0, 0, 0]);
         const img = new Uint8ClampedArray(flat.length);

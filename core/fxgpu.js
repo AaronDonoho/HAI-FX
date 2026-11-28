@@ -513,7 +513,7 @@ vec4 fx(vec2 uv) {
     },
 
     normals: {
-      label: 'Normal map', blend: 'normal',
+      label: 'Normal map', blend: 'normal', dataColors: true, // colors are directions: never palette-locked
       params: SPRITE.concat([
         P('depth', 'Surface depth', 'num', 1.5, { min: 0, max: 6, step: 0.05, group: LK }), P('roundness', 'Roundness', 'num', 3, { min: 0.5, max: 16, step: 0.5, unit: 'px', group: LK }),
         P('detail', 'Detail relief', 'num', 0.5, { min: 0, max: 2, step: 0.01, help: 'How much color brightness reads as surface bumps.', group: LK }),
