@@ -8,9 +8,9 @@
  * Built-ins available to every type:
  *   uniforms  u_time (s), u_frame, u_frames, u_phase (frame/frames, for loops), u_fps, u_size (px),
  *             u_seed, u_loop (0/1), u_tile (0/1), b_below (premultiplied composite of layers below),
- *             one uniform per parameter: u_<key> (float, vec3 for colours), s_<key> + u_<key>_size
+ *             one uniform per parameter: u_<key> (float, vec3 for colors), s_<key> + u_<key>_size
  *             for sprite sources.
- *   helpers   P(uv) -> centred units (1 = half the frame), h21, vnoise/fbm (periodic when tiling),
+ *   helpers   P(uv) -> centered units (1 = half the frame), h21, vnoise/fbm (periodic when tiling),
  *             ridge, worley, ease(id, t), sdSeg, rot2, PER(cells), loopT(), src()/srcUV().
  */
 (function (root, factory) {
@@ -80,7 +80,7 @@ float loopT() { return u_loop > 0.5 ? u_phase : u_time; }
 float lumi(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 `;
 
-  // A sprite source is fitted inside the frame, centred, then scaled/offset/rotated by the layer.
+  // A sprite source is fitted inside the frame, centered, then scaled/offset/rotated by the layer.
   const SRC = (name, premulInShader, flipV) => `
 vec2 srcUV_${name}(vec2 uv, float scale, vec2 off, float rotDeg) {
   vec2 sz = max(u_${name}_size, vec2(1.0));
@@ -184,7 +184,7 @@ float wave(float x, float t) {
   else if (m == 3) { y = sin(2.0 * PI * ph) >= 0.0 ? 1.0 : -1.0; }
   else if (m == 4) { y = fract(ph) * 2.0 - 1.0; }
   else if (m == 5) {
-    // a pulse travelling along a springy line: the line ahead is tugged slightly, the line behind rings and settles
+    // a pulse traveling along a springy line: the line ahead is tugged slightly, the line behind rings and settles
     // wrapped around a circle the pulse laps forever, so the wake is measured around the ring
     float s, d;
     if (u_wrap > 0.5) { s = fract(t * u_speed); d = fract(s - x); } else { s = fract(t * u_speed) * 1.6 - 0.3; d = s - x; }
@@ -286,7 +286,7 @@ vec4 fx(vec2 uv) {
         P('teethC', 'Teeth C', 'int', 0, { min: 0, max: 60, help: '0 = no third gear.', group: SH }),
         P('module', 'Tooth size', 'num', 0.065, { min: 0.02, max: 0.2, step: 0.001, unit: 'u', group: SH }),
         P('angleB', 'B position', 'angle', 0, { min: -180, max: 180, step: 1, unit: '°', group: SH }), P('angleC', 'C position', 'angle', -70, { min: -180, max: 180, step: 1, unit: '°', group: SH }),
-        P('x', 'Centre X', 'num', -0.3, { min: -1, max: 1, step: 0.01, unit: 'u', group: SH }), P('y', 'Centre Y', 'num', 0.05, { min: -1, max: 1, step: 0.01, unit: 'u', group: SH }),
+        P('x', 'Center X', 'num', -0.3, { min: -1, max: 1, step: 0.01, unit: 'u', group: SH }), P('y', 'Center Y', 'num', 0.05, { min: -1, max: 1, step: 0.01, unit: 'u', group: SH }),
         P('hole', 'Hub hole', 'num', 0.18, { min: 0, max: 0.6, step: 0.01, group: SH }), P('spokes', 'Spokes', 'int', 5, { min: 0, max: 8, group: SH }),
         P('speed', 'Turn', 'num', 1, { min: -8, max: 8, step: 1, help: 'Looping: multiples of the smallest turn that brings every gear back. Otherwise teeth per second.', group: MO }),
         P('bevel', 'Bevel', 'num', 0.03, { min: 0.002, max: 0.1, step: 0.001, unit: 'u', group: LK }), P('lightAngle', 'Light angle', 'angle', -135, { min: -180, max: 180, step: 1, unit: '°', group: LK }),
@@ -357,12 +357,12 @@ vec4 fx(vec2 uv) {
       cost: p => 2 + ((p.dissolveTo || 0) + (p.dissolveFrom || 0) > 0 ? 16 : 0),
       params: SPRITE.concat([
         P('start', 'Start', 'frame', 0, { min: 0, max: 240, group: T }), P('duration', 'Duration', 'frame', 24, { min: 1, max: 240, group: T }),
-        P('tint', 'Tint', 'num', 0, { min: 0, max: 1, step: 0.01, group: LK }), P('colorTint', 'Tint colour', 'color', 'white', { group: LK }),
+        P('tint', 'Tint', 'num', 0, { min: 0, max: 1, step: 0.01, group: LK }), P('colorTint', 'Tint color', 'color', 'white', { group: LK }),
         P('flash', 'Flash', 'num', 0, { min: 0, max: 1, step: 0.01, group: LK }), P('flashes', 'Flash pulses', 'int', 0, { min: 0, max: 8, help: '0 = steady.', group: LK }),
-        P('colorFlash', 'Flash colour', 'color', 'white', { group: LK }),
+        P('colorFlash', 'Flash color', 'color', 'white', { group: LK }),
         P('dissolveFrom', 'Dissolve from', 'num', 0, { min: 0, max: 1, step: 0.01, group: LK }), P('dissolveTo', 'Dissolve to', 'num', 0, { min: 0, max: 1, step: 0.01, group: LK }),
         P('dissolveEase', 'Dissolve curve', 'ease', 'inOutQuad', { group: LK }), P('edge', 'Burn edge', 'num', 0.08, { min: 0, max: 0.3, step: 0.005, group: LK }),
-        P('noiseScale', 'Noise scale', 'num', 6, { min: 1, max: 30, step: 0.5, group: LK }), P('colorEdge', 'Edge colour', 'color', 'arc', { group: LK }),
+        P('noiseScale', 'Noise scale', 'num', 6, { min: 1, max: 30, step: 0.5, group: LK }), P('colorEdge', 'Edge color', 'color', 'arc', { group: LK }),
       ]),
       glsl: `
 vec4 fx(vec2 uv) {
@@ -396,7 +396,7 @@ vec4 fx(vec2 uv) {
         P('width', 'Width', 'num', 2, { min: 0.5, max: 12, step: 0.5, unit: 'px', group: SH }), P('threshold', 'Contrast threshold', 'num', 0.25, { min: 0.01, max: 1, step: 0.01, group: SH }),
         P('softness', 'Softness', 'num', 0.3, { min: 0, max: 1, step: 0.01, group: LK }), P('glow', 'Glow', 'num', 0, { min: 0, max: 2, step: 0.01, group: LK }),
         P('pulse', 'Pulse', 'num', 0, { min: 0, max: 1, step: 0.01, group: LK }),
-        P('colorLine', 'Colour', 'color', 'ink', { group: CO }),
+        P('colorLine', 'Color', 'color', 'ink', { group: CO }),
       ],
       ),
       glsl: `
@@ -441,11 +441,11 @@ vec4 fx(vec2 uv) {
       params: SPRITE.concat([
         P('lightAngle', 'Light angle', 'angle', -135, { min: -180, max: 180, step: 1, unit: '°', group: LK }), P('elevation', 'Light height', 'num', 0.5, { min: 0.05, max: 1, step: 0.01, group: LK }),
         P('depth', 'Surface depth', 'num', 1.5, { min: 0, max: 6, step: 0.05, group: LK }), P('roundness', 'Roundness', 'num', 3, { min: 0.5, max: 16, step: 0.5, unit: 'px', group: LK }),
-        P('detail', 'Detail relief', 'num', 0.5, { min: 0, max: 2, step: 0.01, help: 'How much colour brightness reads as surface bumps.', group: LK }),
+        P('detail', 'Detail relief', 'num', 0.5, { min: 0, max: 2, step: 0.01, help: 'How much color brightness reads as surface bumps.', group: LK }),
         P('ambient', 'Ambient', 'num', 0.45, { min: 0, max: 1, step: 0.01, group: LK }), P('intensity', 'Light', 'num', 0.9, { min: 0, max: 2, step: 0.01, group: LK }),
         P('specular', 'Specular', 'num', 0.25, { min: 0, max: 2, step: 0.01, group: LK }), P('rim', 'Rim light', 'num', 0.3, { min: 0, max: 2, step: 0.01, group: LK }),
         P('orbit', 'Orbit light', 'num', 0, { min: -4, max: 4, step: 1, help: 'Turns of the light per loop.', group: MO }),
-        P('colorLight', 'Light colour', 'color', 'white', { group: CO }), P('colorAmbient', 'Ambient colour', 'color', 'ambient', { group: CO }),
+        P('colorLight', 'Light color', 'color', 'white', { group: CO }), P('colorAmbient', 'Ambient color', 'color', 'ambient', { group: CO }),
       ]),
       glsl: `
 float HT(vec2 st, vec2 o) {
@@ -516,7 +516,7 @@ vec4 fx(vec2 uv) {
       label: 'Normal map', blend: 'normal',
       params: SPRITE.concat([
         P('depth', 'Surface depth', 'num', 1.5, { min: 0, max: 6, step: 0.05, group: LK }), P('roundness', 'Roundness', 'num', 3, { min: 0.5, max: 16, step: 0.5, unit: 'px', group: LK }),
-        P('detail', 'Detail relief', 'num', 0.5, { min: 0, max: 2, step: 0.01, help: 'How much colour brightness reads as surface bumps.', group: LK }),
+        P('detail', 'Detail relief', 'num', 0.5, { min: 0, max: 2, step: 0.01, help: 'How much color brightness reads as surface bumps.', group: LK }),
         P('flipY', 'Green channel', 'choice', 0, { options: ['Y up (OpenGL, Godot)', 'Y down (DirectX)'], group: LK }),
       ]),
       cost: p => 55,
@@ -544,7 +544,7 @@ vec4 fx(vec2 uv) {
       params: [
         P('count', 'Bubbles', 'int', 24, { min: 1, max: 64, group: SH }),
         P('sizeMin', 'Size min', 'num', 0.018, { min: 0.004, max: 0.2, step: 0.002, unit: 'u', group: SH }), P('sizeMax', 'Size max', 'num', 0.05, { min: 0.004, max: 0.3, step: 0.002, unit: 'u', group: SH }),
-        P('x', 'Centre X', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: SH }), P('width', 'Spread', 'num', 1.5, { min: 0, max: 2.4, step: 0.01, unit: 'u', group: SH }),
+        P('x', 'Center X', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: SH }), P('width', 'Spread', 'num', 1.5, { min: 0, max: 2.4, step: 0.01, unit: 'u', group: SH }),
         P('bottom', 'Start Y', 'num', 1.05, { min: -1.2, max: 1.2, step: 0.01, unit: 'u', group: SH }), P('surface', 'Pop Y', 'num', -0.75, { min: -1.2, max: 1.2, step: 0.01, unit: 'u', group: SH }),
         P('speed', 'Rise', 'num', 1, { min: 0, max: 6, step: 0.25, help: 'Looping: trips per loop (whole numbers loop seamlessly). Otherwise trips per second.', group: MO }),
         P('wobble', 'Wobble', 'num', 0.03, { min: 0, max: 0.2, step: 0.005, unit: 'u', group: MO }), P('wobbleFreq', 'Wobbles per trip', 'num', 3, { min: 0, max: 12, step: 0.5, group: MO }),
@@ -583,28 +583,28 @@ vec4 fx(vec2 uv) {
       label: 'Palette cycle', blend: 'normal', freezesBelow: true,
       cost: p => (Math.round(p.mode) === 0 ? 2 + (p.count || 6) / 4 : Math.round(p.mode) === 5 ? 5 : 1),
       params: [
-        P('mode', 'Colours from', 'choice', 2, { options: ['Sprite colours', 'Layers below (frozen)', 'Bands', 'Waves', 'Rings', 'Noise'], help: 'Sprite: pixels drawn in the ramp colours cycle, others stay. Layers below: a still of everything under this layer, its brightness picks the ramp colour (they are replaced). Bands, waves, rings, noise: generated patterns.', group: 'Source' }),
+        P('mode', 'Colors from', 'choice', 2, { options: ['Sprite colors', 'Layers below (frozen)', 'Bands', 'Waves', 'Rings', 'Noise'], help: 'Sprite: pixels drawn in the ramp colors cycle, others stay. Layers below: a still of everything under this layer, its brightness picks the ramp color (they are replaced). Bands, waves, rings, noise: generated patterns.', group: 'Source' }),
         P('source', 'Sprite', 'source', '', { group: 'Source', when: { mode: [0] } }),
         P('scale', 'Scale', 'num', 0.8, { min: 0.1, max: 2, step: 0.01, group: 'Source', when: { mode: [0] } }),
         P('offsetX', 'Offset X', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: 'Source', when: { mode: [0] } }),
         P('offsetY', 'Offset Y', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: 'Source', when: { mode: [0] } }),
         P('rotation', 'Rotation', 'angle', 0, { min: -180, max: 180, step: 1, unit: '°', group: 'Source', when: { mode: [0] } }),
-        P('tolerance', 'Colour match', 'num', 0.06, { min: 0, max: 0.5, step: 0.005, help: 'How close a sprite pixel must be to a ramp colour to cycle; other pixels stay as drawn.', group: 'Source', when: { mode: [0] } }),
+        P('tolerance', 'Color match', 'num', 0.06, { min: 0, max: 0.5, step: 0.005, help: 'How close a sprite pixel must be to a ramp color to cycle; other pixels stay as drawn.', group: 'Source', when: { mode: [0] } }),
         P('freezeFrame', 'Freeze at frame', 'frame', 0, { min: 0, max: 240, group: 'Source', when: { mode: [1] } }),
-        P('low', 'Dark end', 'num', 0, { min: 0, max: 1, step: 0.01, help: 'Brightness that maps to the first ramp colour.', group: 'Source', when: { mode: [1] } }),
+        P('low', 'Dark end', 'num', 0, { min: 0, max: 1, step: 0.01, help: 'Brightness that maps to the first ramp color.', group: 'Source', when: { mode: [1] } }),
         P('high', 'Bright end', 'num', 1, { min: 0, max: 1, step: 0.01, help: 'Brightness that maps to the end of the ramp.', group: 'Source', when: { mode: [1] } }),
-        P('angle', 'Direction', 'num', 90, { min: -180, max: 180, step: 1, unit: '°', help: 'The way the colours flow; 90 = downwards.', group: 'Pattern', when: { mode: [2, 3] } }),
+        P('angle', 'Direction', 'num', 90, { min: -180, max: 180, step: 1, unit: '°', help: 'The way the colors flow; 90 = downwards.', group: 'Pattern', when: { mode: [2, 3] } }),
         P('density', 'Repeats', 'num', 2, { min: 0.25, max: 24, step: 0.25, help: 'How many times the ramp repeats across the frame (or across dark to bright).', group: 'Pattern', when: { mode: [1, 2, 3, 4, 5] } }),
         P('warp', 'Wave height', 'num', 0.15, { min: 0, max: 1, step: 0.01, unit: 'u', group: 'Pattern', when: { mode: [3] } }),
         P('warpFreq', 'Waves across', 'num', 2, { min: 0, max: 12, step: 0.5, group: 'Pattern', when: { mode: [3] } }),
-        P('cx', 'Centre X', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: 'Pattern', when: { mode: [4] } }),
-        P('cy', 'Centre Y', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: 'Pattern', when: { mode: [4] } }),
-        P('count', 'Ramp colours', 'int', 6, { min: 2, max: 16, group: 'Cycle' }),
-        P('speed', 'Speed', 'num', 6, { min: -30, max: 30, step: 0.5, unit: 'steps/s', help: 'Colour steps per second; negative flows the other way. In a loop it snaps so the cycle closes exactly.', group: 'Cycle' }),
-        P('smooth', 'Smooth', 'num', 0, { min: 0, max: 1, step: 0.01, help: '0 = hard steps (pixel art), 1 = colours blend into each other (HD).', group: 'Cycle' }),
+        P('cx', 'Center X', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: 'Pattern', when: { mode: [4] } }),
+        P('cy', 'Center Y', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: 'Pattern', when: { mode: [4] } }),
+        P('count', 'Ramp colors', 'int', 6, { min: 2, max: 16, group: 'Cycle' }),
+        P('speed', 'Speed', 'num', 6, { min: -30, max: 30, step: 0.5, unit: 'steps/s', help: 'Color steps per second; negative flows the other way. In a loop it snaps so the cycle closes exactly.', group: 'Cycle' }),
+        P('smooth', 'Smooth', 'num', 0, { min: 0, max: 1, step: 0.01, help: '0 = hard steps (pixel art), 1 = colors blend into each other (HD).', group: 'Cycle' }),
         P('opacity', 'Opacity', 'num', 1, { min: 0, max: 1, step: 0.01, group: 'Cycle' }),
-      ].concat(Array.from({ length: 16 }, (_, k) => P('c' + k, 'Colour ' + (k + 1), 'color', 'ramp' + Math.min(k + 1, 6), { group: 'Ramp', ramp: true }))),
-      guide: `palette cycle layer (type "cycle"): colours flow through a ramp of palette slots, set in order as cycle.c0..c15 (first "count" used; add the slots to the palette first, e.g. "palette.lava1": "#3a0a00"). The ramp should run in the direction of flow. Modes: 0 sprite colours (pixels drawn in ramp colours cycle, others stay as drawn; "tolerance" sets the match), 1 layers below frozen at freezeFrame (their brightness from low to high picks the ramp position; the layers below are replaced, so shape them with any layers then cycle), 2 bands along "angle", 3 waves, 4 rings around cx,cy, 5 noise; "density" = ramp repeats. "speed" in steps per second (snaps to close loops), "smooth" 0 hard steps for pixel art, 1 blended for HD. Cheap at runtime: one still image plus the ramp.`,
+      ].concat(Array.from({ length: 16 }, (_, k) => P('c' + k, 'Color ' + (k + 1), 'color', 'ramp' + Math.min(k + 1, 6), { group: 'Ramp', ramp: true }))),
+      guide: `palette cycle layer (type "cycle"): colors flow through a ramp of palette slots, set in order as cycle.c0..c15 (first "count" used; add the slots to the palette first, e.g. "palette.lava1": "#3a0a00"). The ramp should run in the direction of flow. Modes: 0 sprite colors (pixels drawn in ramp colors cycle, others stay as drawn; "tolerance" sets the match), 1 layers below frozen at freezeFrame (their brightness from low to high picks the ramp position; the layers below are replaced, so shape them with any layers then cycle), 2 bands along "angle", 3 waves, 4 rings around cx,cy, 5 noise; "density" = ramp repeats. "speed" in steps per second (snaps to close loops), "smooth" 0 hard steps for pixel art, 1 blended for HD. Cheap at runtime: one still image plus the ramp.`,
       glsl: `
 vec3 rampC(int k) { if (k <= 0) return u_c0; if (k == 1) return u_c1; if (k == 2) return u_c2; if (k == 3) return u_c3; if (k == 4) return u_c4; if (k == 5) return u_c5; if (k == 6) return u_c6; if (k == 7) return u_c7; if (k == 8) return u_c8; if (k == 9) return u_c9; if (k == 10) return u_c10; if (k == 11) return u_c11; if (k == 12) return u_c12; if (k == 13) return u_c13; if (k == 14) return u_c14; return u_c15; }
 vec3 rampAt(float pos, float N) {
@@ -653,7 +653,7 @@ vec4 fx(vec2 uv) {
       label: 'Custom shader', blend: 'normal', custom: true,
       cost: p => 4,
       params: [
-        P('code', 'Shader code', 'code', `// A-D are the sliders (0..1); colours A-C come from the palette.
+        P('code', 'Shader code', 'code', `// A-D are the sliders (0..1); colors A-C come from the palette.
 vec4 fx(vec2 uv) {
   vec2 p = P(uv);
   float r = length(p), t = loopT();
@@ -666,7 +666,7 @@ vec4 fx(vec2 uv) {
         P('names', 'Slider names', 'text', '', { help: 'Names for sliders A-D, comma separated.', group: 'Code' }),
         P('a', 'A', 'num', 0.5, { min: 0, max: 1, step: 0.01, group: LK }), P('b', 'B', 'num', 0.5, { min: 0, max: 1, step: 0.01, group: LK }),
         P('c', 'C', 'num', 0.5, { min: 0, max: 1, step: 0.01, group: LK }), P('d', 'D', 'num', 0.5, { min: 0, max: 1, step: 0.01, group: LK }),
-        P('colorA', 'Colour A', 'color', 'white', { group: CO }), P('colorB', 'Colour B', 'color', 'hot', { group: CO }), P('colorC', 'Colour C', 'color', 'deep', { group: CO }),
+        P('colorA', 'Color A', 'color', 'white', { group: CO }), P('colorB', 'Color B', 'color', 'hot', { group: CO }), P('colorC', 'Color C', 'color', 'deep', { group: CO }),
       ],
       guide: `custom shader layer (type "shader"): params.code is GLSL ES 3.00 defining vec4 fx(vec2 uv), returning PREMULTIPLIED rgba (rgb already multiplied by alpha). uv is 0..1, y down; P(uv) gives -1..1 (u). Uniforms: u_a u_b u_c u_d (sliders 0..1; name them in params.names, e.g. "Radius,Width,Speed,Glow"), u_colorA u_colorB u_colorC (vec3), u_time (s), u_frame, u_frames, u_phase (0..1 over the effect), u_size (px), u_seed, u_loop, u_tile. Library: PI, h21(vec2)->0..1 hash, h22(vec2)->vec2, vnoise(vec2 p, vec2 per), fbm(vec2 p, vec2 per, int octaves), ridge(p, per, oct), worley(p, per), PER(cells) (per = PER(n) tiles when the effect tiles, else vec2(4096.0)), rot2(angle)->mat2, sdSeg(p, a, b), ease(id, t), loopT() (phase if looping else seconds; use whole-number multiples of 2*PI*loopT() to loop seamlessly), lumi(vec3). Rules (or Godot/Defold builds break): float literals everywhere (1.0 not 1, vec2(1.0, 0.0)), no implicit int/float mixing, no global variables except const, no texture reads, hash with h21/h22 (never fract(sin(...))), loops with constant bounds (break early for variable counts). Helper functions may be defined above fx.`,
     },
@@ -675,11 +675,11 @@ vec4 fx(vec2 uv) {
       cost: p => 0,
       params: [
         P('mode', 'Shape', 'choice', 0, { options: ['Linear', 'Radial'], group: SH }),
-        P('angle', 'Direction', 'num', 90, { min: -180, max: 180, step: 1, unit: '°', help: 'Linear: from the start colour towards the end colour; 90 = top to bottom.', group: SH }),
-        P('cx', 'Centre X', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: SH }), P('cy', 'Centre Y', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: SH }),
+        P('angle', 'Direction', 'num', 90, { min: -180, max: 180, step: 1, unit: '°', help: 'Linear: from the start color towards the end color; 90 = top to bottom.', group: SH }),
+        P('cx', 'Center X', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: SH }), P('cy', 'Center Y', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: SH }),
         P('radius', 'Radius', 'num', 1.2, { min: 0.05, max: 2, step: 0.01, unit: 'u', group: SH }),
         P('from', 'Start at', 'num', 0, { min: 0, max: 1, step: 0.01, group: SH }), P('to', 'End at', 'num', 1, { min: 0, max: 1, step: 0.01, group: SH }),
-        P('mid', 'Middle at', 'num', 0.5, { min: 0.01, max: 0.99, step: 0.01, group: SH }), P('midAmount', 'Middle colour', 'num', 0, { min: 0, max: 1, step: 0.01, group: LK }),
+        P('mid', 'Middle at', 'num', 0.5, { min: 0.01, max: 0.99, step: 0.01, group: SH }), P('midAmount', 'Middle color', 'num', 0, { min: 0, max: 1, step: 0.01, group: LK }),
         P('alphaStart', 'Start opacity', 'num', 1, { min: 0, max: 1, step: 0.01, group: LK }), P('alphaEnd', 'End opacity', 'num', 1, { min: 0, max: 1, step: 0.01, group: LK }),
         P('colorStart', 'Start', 'color', 'sky', { group: CO }), P('colorMid', 'Middle', 'color', 'white', { group: CO }), P('colorEnd', 'End', 'color', 'white', { group: CO }),
       ],
@@ -700,7 +700,7 @@ vec4 fx(vec2 uv) {
       cost: p => 2,
       params: [
         P('start', 'Start', 'frame', 0, { min: 0, max: 120, group: T }), P('duration', 'Duration', 'frame', 24, { min: 1, max: 240, group: T }),
-        P('cx', 'Centre X', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: SH }), P('cy', 'Centre Y', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: SH }),
+        P('cx', 'Center X', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: SH }), P('cy', 'Center Y', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: SH }),
         P('reach', 'Reach', 'num', 1.2, { min: 0.1, max: 2, step: 0.01, unit: 'u', group: SH }), P('wavelength', 'Wavelength', 'num', 0.12, { min: 0.02, max: 0.5, step: 0.005, unit: 'u', group: SH }),
         P('rings', 'Ring width', 'num', 0.35, { min: 0.05, max: 1.5, step: 0.01, unit: 'u', group: SH }), P('strength', 'Distortion', 'num', 3, { min: 0, max: 16, step: 0.25, unit: 'px', group: LK }),
         P('highlight', 'Highlight', 'num', 0.25, { min: 0, max: 1, step: 0.01, group: LK }), P('sizeEase', 'Spread curve', 'ease', 'outQuad', { group: MO }),
@@ -734,7 +734,7 @@ vec4 fx(vec2 uv) {
         P('wobbleFreq', 'Wobble size', 'num', 18, { min: 2, max: 60, step: 0.5, group: LK }), P('speed', 'Wobble speed', 'num', 1, { min: -6, max: 6, step: 1, group: MO }),
         P('blur', 'Blur', 'num', 1, { min: 0, max: 6, step: 0.25, unit: 'px', group: LK }), P('tint', 'Tint', 'num', 0.35, { min: 0, max: 1, step: 0.01, group: LK }),
         P('onto', 'Onto surfaces', 'num', 0, { min: 0, max: 1, step: 0.01, help: '0 = fills only empty space below the surface; 1 = also lies over opaque layers there (water).', group: LK }),
-        P('colorTint', 'Tint colour', 'color', 'shallow', { group: CO }),
+        P('colorTint', 'Tint color', 'color', 'shallow', { group: CO }),
       ],
       glsl: `
 vec4 fx(vec2 uv) {
@@ -770,12 +770,12 @@ vec4 fx(vec2 uv) {
         P('l1x', 'Light 1 X', 'num', -0.55, { min: -1.5, max: 1.5, step: 0.01, unit: 'u', group: 'Light 1' }), P('l1y', 'Light 1 Y', 'num', -0.45, { min: -1.5, max: 1.5, step: 0.01, unit: 'u', group: 'Light 1' }),
         P('l1r', 'Light 1 size', 'num', 0.08, { min: 0.005, max: 0.5, step: 0.005, unit: 'u', group: 'Light 1' }), P('l1i', 'Light 1 power', 'num', 1.4, { min: 0, max: 6, step: 0.05, group: 'Light 1' }),
         P('l1h', 'Light 1 height', 'num', 0.5, { min: 0, max: 2, step: 0.01, unit: 'u', help: 'Relief mode only.', group: 'Light 1' }),
-        P('orbit', 'Light 1 orbit', 'num', 0, { min: -4, max: 4, step: 1, help: 'Turns around the centre per loop.', group: 'Light 1' }),
+        P('orbit', 'Light 1 orbit', 'num', 0, { min: -4, max: 4, step: 1, help: 'Turns around the center per loop.', group: 'Light 1' }),
         P('flicker', 'Light 1 flicker', 'num', 0, { min: 0, max: 1, step: 0.01, group: 'Light 1' }),
-        P('colorL1', 'Light 1 colour', 'color', 'torch', { group: 'Light 1' }),
+        P('colorL1', 'Light 1 color', 'color', 'torch', { group: 'Light 1' }),
         P('l2x', 'Light 2 X', 'num', 0.7, { min: -1.5, max: 1.5, step: 0.01, unit: 'u', group: 'Light 2' }), P('l2y', 'Light 2 Y', 'num', 0.5, { min: -1.5, max: 1.5, step: 0.01, unit: 'u', group: 'Light 2' }),
         P('l2r', 'Light 2 size', 'num', 0.12, { min: 0.005, max: 0.5, step: 0.005, unit: 'u', group: 'Light 2' }), P('l2i', 'Light 2 power', 'num', 0, { min: 0, max: 6, step: 0.05, group: 'Light 2' }),
-        P('colorL2', 'Light 2 colour', 'color', 'cool', { group: 'Light 2' }),
+        P('colorL2', 'Light 2 color', 'color', 'cool', { group: 'Light 2' }),
         P('depth', 'Relief depth', 'num', 0.25, { min: 0.01, max: 1, step: 0.01, unit: 'u', group: 'Relief' }), P('soft', 'Relief rounding', 'num', 3, { min: 0, max: 12, step: 0.5, unit: 'px', group: 'Relief' }),
         P('sunAngle', 'Sun direction', 'angle', -135, { min: -180, max: 180, step: 1, unit: '°', group: 'Relief' }), P('sunElev', 'Sun height', 'num', 0.35, { min: 0.05, max: 1, step: 0.01, group: 'Relief' }),
         P('sunSize', 'Sun size', 'num', 0.08, { min: 0, max: 0.6, step: 0.01, help: 'Bigger = softer shadows.', group: 'Relief' }), P('sun', 'Sun power', 'num', 1.1, { min: 0, max: 4, step: 0.05, group: 'Relief' }),

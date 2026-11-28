@@ -55,7 +55,7 @@ function godotShader(effect, layer, srcInfo) {
     body = body.replace(/texture\(b_below, /g, 'texture(b_below_tex, ');
   }
   const srcs = def.params.filter(x => x.type === 'source').map(x => GPU.SRC(x.key, true)).join('\n');
-  // Additive: Godot's add blend multiplies colour by alpha and (in transparent viewports) adds alpha*alpha.
+  // Additive: Godot's add blend multiplies color by alpha and (in transparent viewports) adds alpha*alpha.
   // Writing rgb/sqrt(m), alpha sqrt(m) adds exactly rgb and m (= brightness) - the preview's rule.
   const fxa = below ? `mix(texture(b_below_tex, UV), ${GPU.fxCall(def, 'UV')}, areaMask(UV))` : `${GPU.fxCall(def, 'UV')} * areaMask(UV)`;
   const frag = add ? `vec4 c = ${fxa};\n  float k = sqrt(clamp(max(max(c.r, c.g), c.b), 1e-6, 1.0));\n  COLOR = vec4(c.rgb / k, k);` : `COLOR = ${fxa};`;

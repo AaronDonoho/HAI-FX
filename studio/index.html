@@ -5,7 +5,7 @@
 <style>
 /* Layout: the preview never leaves the screen. Wide: preview left, controls right, each scrolls on
    its own. Narrow (the side panel): preview pinned at the top, controls scroll underneath it.
-   UI chrome is cool teal so it never competes with the warm effect colours. */
+   UI chrome is cool teal so it never competes with the warm effect colors. */
 :root {
   --bg: #111015; --panel: #18171e; --panel-2: #201f28; --line: #2d2b37; --line-2: #3a3846;
   --text: #ece9f3; --muted: #9c98ab; --faint: #6c6879;
@@ -128,9 +128,9 @@ select.tin { padding: 3px 4px; }
 .ask label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #cdb6f5; }
 .ask .row .tin { flex: 1 1 180px; }
 .ask .status { color: var(--muted); font-size: 12px; }
-.tabs { display: flex; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 2; overflow-x: auto; scrollbar-width: none; }
+.tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 2; }
 @media (max-width: 899px) { .tabs { position: static; } }
-.tabs button { flex: 1 0 auto; background: none; border: 0; border-bottom: 2px solid transparent; padding: 10px 9px 8px; color: var(--muted); font-weight: 500; }
+.tabs button { flex: 1 1 auto; background: none; border: 0; border-bottom: 2px solid transparent; padding: 9px 6px 7px; color: var(--muted); font-weight: 500; }
 .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
 .tabs .count { font: 500 10px var(--f-mono); background: var(--panel-2); border-radius: 999px; padding: 1px 5px; margin-left: 4px; color: var(--muted); }
 .tabs .count.hot { background: var(--claude); color: #1d1330; }
@@ -186,6 +186,17 @@ input[type="color"].swatch::-webkit-color-swatch { border: 0; border-radius: 3px
 .facts dt { color: var(--muted); } .facts dd { margin: 0; text-align: right; }
 .check { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 0; }
 .check .mono { color: var(--muted); margin-left: auto; }
+.bhelp { flex-basis: 100%; color: var(--muted); font-size: 12px; }
+.hlchip { position: absolute; left: 6px; bottom: 6px; line-height: 1.3; font-size: 11px; background: rgba(17,16,21,0.85); border: 1px solid var(--accent); border-radius: 999px; padding: 2px 4px 2px 8px; display: flex; gap: 4px; align-items: center; max-width: calc(100% - 12px); }
+.hlchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vthumb { display: block; width: 100%; height: auto; image-rendering: pixelated; border-radius: 4px; background: #000; }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.steps li { display: flex; gap: 8px; align-items: center; font-size: 12px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.steps li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.steps li.now span { color: var(--accent); }
+details.sec > summary { cursor: pointer; font-size: 11px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--faint); font-weight: 600; }
+details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: var(--muted); font-weight: 400; margin-left: 6px; }
+.danger-zone { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 
 /* ---------- full-screen overlays: compare, reference picker */
 .overlay { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; z-index: 30; }
@@ -226,14 +237,16 @@ input[type="color"].swatch::-webkit-color-swatch { border: 0; border-radius: 3px
     <button class="btn small" id="newBtn" title="Start a new effect">New</button>
     <span class="pill" id="verPill"><span class="dot"></span><span>Loading…</span></span>
     <div class="spacer"></div>
+    <button class="ibtn" id="undoBtn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
+    <button class="ibtn" id="redoBtn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>↷</button>
     <button class="btn claude" id="sendBtn" title="Wake Claude in your chat to do a full round on this effect">Send to Claude</button>
     <button class="btn primary" id="saveBtn" disabled>Save</button>
   </header>
   <div class="drawer gut" id="saveDrawer" hidden>
-    <div class="row"><strong id="saveTitle">Save</strong><span class="muted">Claude reads every saved version and the exact changes in it.</span></div>
+    <div class="row"><strong id="saveTitle">Save</strong><span class="muted">Your edits are autosaved as you go. A version is a named checkpoint you can go back to in History.</span></div>
     <ul class="diff" id="saveDiff"></ul>
     <div class="row">
-      <input class="tin" id="saveMsg" placeholder="What did you change, and why? (optional)" style="flex:1 1 240px">
+      <input class="tin" id="saveMsg" placeholder="Name this version: what changed, and why (optional)" style="flex:1 1 240px">
       <button class="btn primary" id="saveGo">Save</button>
       <button class="btn ghost" id="saveCancel">Cancel</button>
     </div>
@@ -247,6 +260,7 @@ input[type="color"].swatch::-webkit-color-swatch { border: 0; border-radius: 3px
       <div class="stagebox" id="stagebox">
         <div class="stage" id="stage">
           <canvas id="stageCanvas" width="384" height="384" aria-label="Effect preview. Click to pin a note."></canvas>
+          <div class="hlchip" id="hlChip" hidden><span id="hlChipText"></span><button class="x" id="hlChipX" aria-label="Stop highlighting the selected layer">×</button></div>
           <div class="bgchip" id="bgChip" hidden><span id="bgChipText"></span><button class="x" id="bgChipX" aria-label="Stop using image as background">×</button></div>
         </div>
         <figure class="refside" id="refSide" hidden>
@@ -260,7 +274,7 @@ input[type="color"].swatch::-webkit-color-swatch { border: 0; border-radius: 3px
         <button class="ibtn" id="nextBtn" aria-label="Next frame">▶</button>
         <div class="scrubwrap"><input type="range" id="scrub" min="0" max="23" value="0" aria-label="Frame"><div class="ticks" id="ticks" aria-hidden="true"></div></div>
         <span class="tread mono" id="tread"><b>00</b>/24</span>
-        <select id="speed" class="hide-sm" aria-label="Playback speed"><option value="1">1×</option><option value="0.5">½×</option><option value="0.25">¼×</option></select>
+        <select id="speed" aria-label="Playback speed"><option value="2">2×</option><option value="1" selected>1×</option><option value="0.5">½×</option><option value="0.25">¼×</option></select>
       </div>
       <div class="viewbar">
         <label>Background <select id="bgSel" aria-label="Background"></select></label>
@@ -269,7 +283,6 @@ input[type="color"].swatch::-webkit-color-swatch { border: 0; border-radius: 3px
         <label class="hide-sm"><input type="checkbox" id="loopChk" checked> Loop</label>
         <button class="btn small" id="seamBtn" aria-pressed="false" title="Show where brightness changes sharply, and mark seams: hard lines that stay put while the effect moves">Seams</button>
         <span class="mono muted" id="seamInfo" hidden></span>
-        <button class="summary" id="summary" title="Open measurements"></button>
       </div>
     </section>
 
@@ -284,11 +297,10 @@ input[type="color"].swatch::-webkit-color-swatch { border: 0; border-radius: 3px
       </div>
       <div class="tabs" role="tablist">
         <button role="tab" data-tab="edit" aria-selected="true">Edit</button>
-        <button role="tab" data-tab="colours" aria-selected="false">Colours</button>
+        <button role="tab" data-tab="colors" aria-selected="false">Colors</button>
         <button role="tab" data-tab="choices" aria-selected="false">Choices<span class="count" id="cCount">0</span></button>
         <button role="tab" data-tab="notes" aria-selected="false">Notes<span class="count" id="nCount">0</span></button>
         <button role="tab" data-tab="refs" aria-selected="false">Images</button>
-        <button role="tab" data-tab="measure" aria-selected="false">Measure</button>
         <button role="tab" data-tab="history" aria-selected="false">History</button>
       </div>
       <div id="tabBody"></div>
@@ -308,8 +320,8 @@ const EID = HASH[0].replace(/[^a-z0-9_-]/gi, '') || 'explosion';
 // "#id?ask=…": a new effect described in words; the ask runs once the effect has loaded
 let PENDING_ASK = (() => { try { return new URLSearchParams(HASH[1] || '').get('ask') || ''; } catch (e) { return ''; } })();
 const $ = id => document.getElementById(id);
-const BGS = { dark: ['Dark', '#14121a'], black: ['Black', '#000000'], mid: ['Mid grey', '#5b5866'], light: ['Light', '#d9d6e0'], checker: ['Checker', null] };
-const QUICK = ['too fast', 'too slow', 'too bright', 'too dim', 'too big', 'too small', 'colour off', 'too busy', 'needs more', 'love this'];
+const BGS = { dark: ['Dark', '#14121a'], black: ['Black', '#000000'], mid: ['Mid gray', '#5b5866'], light: ['Light', '#d9d6e0'], checker: ['Checker', null] };
+const QUICK = ['too fast', 'too slow', 'too bright', 'too dim', 'too big', 'too small', 'color off', 'too busy', 'needs more', 'love this'];
 const ASSET_RE = /^[0-9a-f]{32}$/i;
 // Everything for an effect lives in ONE collection, one document per item, each with a `kind`
 // and a `t` timestamp updated on every write, so Claude reads a whole round with one query.
@@ -328,7 +340,8 @@ const S = {
   notes: [], proposals: [], refs: [], versions: [],
   db: null, assets: null, downloads: null, comments: null, sample: null, remotePending: null,
   composer: null, hotNote: null, overlay: null, saving: false, asking: null, propsLoaded: false,
-  sources: {}, sourceItems: [], templates: [], effects: [],
+  sources: {}, sourceItems: [], templates: [], effects: [], allIds: [],
+  undo: [], redo: [], snap: undefined, hl: true, hlCache: { gen: 0, size: 128, groups: [], frames: [] }, hlMasks: {},
 };
 const store = {
   get(k) { try { return localStorage.getItem('haifx.' + k); } catch (e) { return null; } },
@@ -336,6 +349,7 @@ const store = {
 };
 if (store.get('zoom')) S.zoom = store.get('zoom');
 if (BGS[store.get('bg')]) S.bg = store.get('bg');
+if (store.get('hl') === '0') S.hl = false;
 
 // ---------------------------------------------------------------- helpers
 function h(tag, attrs, ...kids) {
@@ -408,8 +422,51 @@ function renderFrames(effect, target, onDone) {
 let renderTimer = 0;
 function rerender() {
   clearTimeout(renderTimer);
-  renderTimer = setTimeout(() => { layoutStage(); renderFrames(displayEffect(), S.cache, scheduleMetrics); }, 16);
+  renderTimer = setTimeout(() => { layoutStage(); renderFrames(displayEffect(), S.cache, () => { scheduleMetrics(); refreshHighlight(); }); }, 16);
 }
+// Selected layer highlight: the effect is also rendered WITHOUT the selected layer; pixels that
+// differ are the layer's part (this works for every blend, including layers that rework what's below).
+const hlLayer = () => (S.hl && S.sel && !S.seamView && !S.overlay && S.cur && layerById(S.sel)) || null;
+function refreshHighlight() {
+  const l = hlLayer(), chip = $('hlChip');
+  if (!l) { chip.hidden = true; S.hlFor = null; draw(); return; }
+  const key = l.id + ':' + S.cache.gen;
+  if (S.hlFor === key) { draw(); return; }
+  S.hlFor = key; S.hlMasks = {};
+  const e = displayEffect(); const t = e.layers.find(x => x.id === l.id); if (t) t.enabled = false;
+  renderFrames(e, S.hlCache, () => draw());
+}
+function hlMask(f) {
+  const N = S.cache.size, a = S.cache.frames[f], b = S.hlCache.frames[f];
+  if (!a || !b || S.hlCache.size !== N || S.hlCache.doneGen !== S.hlCache.gen) return S.hlMasks[f] || null;
+  if (S.hlMasks[f] && S.hlMasks[f].gen === S.hlCache.gen) return S.hlMasks[f];
+  const off = document.createElement('canvas'); off.width = off.height = N;
+  const g = off.getContext('2d', { willReadFrequently: true });
+  // compare what is on screen (over the background): faint coverage alone would look like a big change in raw colors
+  const pix = passes => { g.fillStyle = '#000'; g.fillRect(0, 0, N, N); paintFrame(g, passes, N, N); return g.getImageData(0, 0, N, N).data; };
+  const A = pix(a), B = pix(b), part = new Uint8Array(N * N);
+  let n = 0;
+  for (let i = 0; i < N * N; i++) { const j = i * 4; if (Math.abs(A[j] - B[j]) + Math.abs(A[j + 1] - B[j + 1]) + Math.abs(A[j + 2] - B[j + 2]) > 9) { part[i] = 1; n++; } }
+  const m = new ImageData(N, N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = y * N + x, j = i * 4;
+    if (!part[i]) { m.data[j] = 10; m.data[j + 1] = 9; m.data[j + 2] = 14; m.data[j + 3] = 185; continue; }
+    const edge = (x > 0 && !part[i - 1]) || (x < N - 1 && !part[i + 1]) || (y > 0 && !part[i - N]) || (y < N - 1 && !part[i + N]);
+    if (edge) { m.data[j] = 87; m.data[j + 1] = 209; m.data[j + 2] = 192; m.data[j + 3] = 150; }
+  }
+  const c = document.createElement('canvas'); c.width = c.height = N; c.getContext('2d').putImageData(m, 0, 0);
+  return (S.hlMasks[f] = { gen: S.hlCache.gen, canvas: c, n });
+}
+function drawHighlight(ctx, W) {
+  const l = hlLayer(), chip = $('hlChip');
+  if (!l) { chip.hidden = true; return; }
+  const mk = hlMask(S.frame);
+  chip.hidden = false;
+  $('hlChipText').textContent = !mk ? `Finding ${l.label}…` : mk.n ? `Highlighting ${l.label}` : `${l.label}: nothing in this frame`;
+  if (!mk) return;
+  ctx.imageSmoothingEnabled = false; ctx.drawImage(mk.canvas, 0, 0, W, W);
+}
+$('hlChipX').onclick = () => { S.hl = false; store.set('hl', '0'); refreshHighlight(); renderTabs(); };
 
 function paintBg(ctx, w, hgt) {
   if (S.bg === 'checker') {
@@ -484,7 +541,7 @@ function drawSeams(ctx, W) {
   const real = seams.filter(s => !s.pattern), pat = seams.length - real.length;
   info.textContent = (real.length ? `${real.length} seam${real.length > 1 ? 's' : ''}: ${real.map(s => `${s.dir} ${s.at} (${s.ratio}×)`).join(', ')}` : 'No seams') + (pat ? ` · ${pat} pattern lines` : '');
 }
-$('seamBtn').onclick = () => { S.seamView = !S.seamView; $('seamBtn').setAttribute('aria-pressed', String(S.seamView)); if (!S.seamView) $('seamInfo').hidden = true; draw(); };
+$('seamBtn').onclick = () => { S.seamView = !S.seamView; $('seamBtn').setAttribute('aria-pressed', String(S.seamView)); if (!S.seamView) $('seamInfo').hidden = true; refreshHighlight(); };
 
 const stageCanvas = $('stageCanvas');
 // Size the preview to the space it has. Fit uses the largest square that fits (beside the
@@ -512,9 +569,9 @@ function draw() {
   paintBg(ctx, W, W);
   paintFrame(ctx, S.cache.frames[S.frame], W, W);
   if (S.seamView) drawSeams(ctx, W);
+  else drawHighlight(ctx, W);
   updateTransport();
   drawPins();
-  drawCursor();
   if (S.overlay && S.overlay.kind === 'compare') drawCompare();
 }
 
@@ -536,7 +593,8 @@ function tick(t) {
   }
   requestAnimationFrame(tick);
 }
-function setPlaying(p) { S.playing = p; acc = 0; $('playBtn').textContent = p ? 'Pause' : 'Play'; $('playBtn').setAttribute('aria-label', p ? 'Pause' : 'Play'); }
+function setPlaying(p) { S.playing = p; acc = 0; document.querySelectorAll('#playBtn, .playsync').forEach(b => { b.textContent = p ? 'Pause' : 'Play'; b.setAttribute('aria-label', p ? 'Pause' : 'Play'); }); }
+function setSpeed(v) { S.speed = +v; document.querySelectorAll('#speed, .speedsync').forEach(x => { x.value = String(S.speed); }); }
 function setFrame(f) { const F = S.cur.canvas.frames; S.frame = ((f % F) + F) % F; draw(); }
 function updateTransport() {
   const F = S.cur.canvas.frames, sc = $('scrub');
@@ -693,35 +751,8 @@ function scheduleMetrics() {
     else { S.metrics = FX.measure(eff, { sources: S.sources }); renderMetrics(); }
   }, 250);
 }
-function spark(vals, color, cursorFrame, mark, label) {
-  const NS = 'http://www.w3.org/2000/svg', mk = (t, a) => { const el = document.createElementNS(NS, t); for (const k in a) el.setAttribute(k, a[k]); return el; };
-  const svg = mk('svg', { viewBox: '0 0 240 60', preserveAspectRatio: 'none', role: 'img', 'aria-label': label });
-  const W = 240, H = 60, n = vals.length, mx = Math.max(1e-6, ...vals);
-  const X = i => (n <= 1 ? 0 : (i / (n - 1)) * (W - 4) + 2), Y = v => H - 3 - (v / mx) * (H - 8);
-  for (let g = 1; g < 4; g++) svg.append(mk('line', { x1: 0, x2: W, y1: (g * H) / 4, y2: (g * H) / 4, stroke: '#2d2b37', 'stroke-width': 1 }));
-  const pts = vals.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ');
-  svg.append(mk('polygon', { points: `${X(0)},${H} ${pts} ${X(n - 1)},${H}`, fill: color, 'fill-opacity': 0.14 }));
-  svg.append(mk('polyline', { points: pts, fill: 'none', stroke: color, 'stroke-width': 1.6, 'vector-effect': 'non-scaling-stroke' }));
-  if (mark !== undefined) svg.append(mk('circle', { cx: X(mark), cy: Y(vals[mark]), r: 3, fill: color }));
-  svg.append(mk('line', { x1: X(cursorFrame), x2: X(cursorFrame), y1: 0, y2: H, stroke: '#ece9f3', 'stroke-opacity': 0.5, 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke', class: 'cur' }));
-  return svg;
-}
-function renderMetrics() {
-  const m = S.metrics; if (!m) return;
-  const pass = m.checks.filter(c => c.pass).length;
-  const sum = $('summary'); sum.textContent = '';
-  if (!S.cur.layers.length) { sum.append(h('span', { class: 'muted', text: 'Empty: add a layer or ask Claude' })); return; }
-  sum.append(h('span', { class: 'mono', text: `peak f${m.summary.peakFrame} · fades f${m.summary.fadeFrame}` }),
-    h('span', { class: 'row', style: 'gap:3px' }, m.checks.map(c => h('span', { class: 'dot ' + (c.pass ? 'ok' : 'bad'), title: c.label }))),
-    h('span', { class: 'hide-sm', text: `${pass}/${m.checks.length} checks` }));
-  if (S.tab === 'measure') renderTabs();
-}
-function drawCursor() {
-  if (!S.metrics || S.tab !== 'measure') return;
-  const F = S.cur.canvas.frames;
-  document.querySelectorAll('#tabBody .cur').forEach(l => { const x = F <= 1 ? 0 : (S.frame / (F - 1)) * 236 + 2; l.setAttribute('x1', x); l.setAttribute('x2', x); });
-}
-$('summary').onclick = () => switchTab('measure');
+// Measurements are for Claude (Ask and rounds read them); the page doesn't show them.
+function renderMetrics() {}
 
 // --------------------------------------------------------------- tabs
 document.querySelectorAll('.tabs [role="tab"]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
@@ -733,7 +764,9 @@ function renderTabs() {
   renderChoiceBar();
   drawTicks();
   const body = $('tabBody'); body.textContent = '';
-  ({ edit: tabEdit, colours: tabColours, notes: tabNotes, choices: tabChoices, refs: tabRefs, measure: tabMeasure, history: tabHistory })[S.tab](body);
+  if (S.tab === 'measure') S.tab = 'edit';
+  ({ edit: tabEdit, colors: tabColors, notes: tabNotes, choices: tabChoices, refs: tabRefs, history: tabHistory })[S.tab](body);
+  updateUndo();
 }
 function renderChoiceBar() {
   const bar = $('choiceBar'), open = openProposals();
@@ -812,15 +845,22 @@ function layerList() {
     box.append(h('div', { class: 'lrow' + (S.sel === l.id ? ' sel' : '') },
       h('button', { class: 'ibtn', title: S.muted.has(l.id) ? 'Show layer (preview only)' : 'Hide layer (preview only)', 'aria-pressed': String(!S.muted.has(l.id)), onclick: () => { S.muted.has(l.id) ? S.muted.delete(l.id) : S.muted.add(l.id); renderTabs(); rerender(); } }, S.muted.has(l.id) ? '–' : '●'),
       h('button', { class: 'ibtn', title: 'Solo this layer (preview only)', 'aria-pressed': String(S.solo === l.id), onclick: () => { S.solo = S.solo === l.id ? null : l.id; renderTabs(); rerender(); } }, 'S'),
-      h('button', { class: 'name', onclick: () => { S.sel = S.sel === l.id ? null : l.id; renderTabs(); } }, l.label, h('small', { text: FX.TYPES[l.type].label })),
-      h('span', { class: 'row', style: 'gap:4px' }, changed ? h('span', { class: 'tag changed', text: 'edited' }) : null, h('span', { class: 'tag' + (l.blend === 'add' ? ' add' : ''), text: l.blend === 'add' ? 'add' : 'alpha' }))));
+      h('button', { class: 'name', onclick: () => selectLayer(S.sel === l.id ? null : l.id) }, l.label, h('small', { text: FX.TYPES[l.type].label })),
+      h('span', { class: 'row', style: 'gap:4px' }, changed ? h('span', { class: 'tag changed', text: 'edited' }) : null, h('span', { class: 'tag' + (l.blend === 'add' ? ' add' : ''), title: BLEND[l.blend] ? BLEND[l.blend][1] : '', text: BLEND[l.blend] ? BLEND[l.blend][0] : l.blend }))));
   }
   const typeSel = h('select', { class: 'tin', 'aria-label': 'Layer type to add', style: 'flex:1' }, Object.entries(FX.TYPES).map(([k, T]) => h('option', { value: k, text: T.label })));
   return h('div', { class: 'sec' },
-    h('h3', {}, 'Layers', h('span', { class: 'spacer' }), h('button', { class: 'btn ghost small', 'aria-pressed': String(!S.sel), onclick: () => { S.sel = null; renderTabs(); } }, 'Effect settings')),
+    h('h3', {}, 'Layers', h('span', { class: 'spacer' }), h('span', { class: 'muted', style: 'text-transform:none;letter-spacing:0;font-weight:400', text: 'top layer draws last' })),
     box,
     h('div', { class: 'row', style: 'margin-top:8px' }, typeSel, h('button', { class: 'btn small', onclick: () => addLayer(typeSel.value) }, 'Add layer')));
 }
+// What each blend does, in the artist's terms: [tag, explanation]
+const BLEND = {
+  add: ['glow', 'Glow adds its light to whatever is under it, so overlaps get brighter and it never darkens. For fire, sparks, flashes, magic.'],
+  normal: ['paint', 'Paint covers what is under it, like a layer of paint (see-through where it is faint). For smoke, debris, ice, solid shapes.'],
+  replace: ['rework', 'Reworks the layers under it (bends, mirrors or relights them) instead of drawing on top.'],
+};
+function selectLayer(id) { S.sel = id; renderTabs(); refreshHighlight(); }
 function addLayer(type) {
   let n = 1; while (layerById(type + n)) n++;
   const id = type + n;
@@ -828,16 +868,19 @@ function addLayer(type) {
   S.sel = id; edited();
 }
 function tabEdit(body) {
+  effectSettings(body);
   body.append(layerList());
   const l = S.sel && layerById(S.sel);
-  if (!l) { effectSettings(body); return; }
+  if (!l) return;
   const T = FX.TYPES[l.type];
   const baseL = S.base ? FX.normalizeEffect(S.base).layers.find(b => b.id === l.id) : null;
   const idx = S.cur.layers.indexOf(l);
   body.append(h('div', { class: 'sec' }, h('div', { class: 'lhead' },
     h('input', { class: 'tin', value: l.label, 'aria-label': 'Layer name', onchange: e => { l.label = e.target.value || T.label; edited(); } }),
-    h('select', { class: 'tin', style: 'flex:0 0 auto;width:auto', 'aria-label': 'Blend mode', onchange: e => { l.blend = e.target.value; edited(); } },
-      h('option', { value: 'add', selected: l.blend === 'add', text: 'Add (light)' }), h('option', { value: 'normal', selected: l.blend === 'normal', text: 'Alpha' })),
+    l.blend === 'replace' ? h('span', { class: 'tag', text: 'rework' }) : h('select', { class: 'tin', style: 'flex:0 0 auto;width:auto', 'aria-label': 'How the layer combines with the layers under it', onchange: e => { l.blend = e.target.value; edited(); } },
+      h('option', { value: 'add', selected: l.blend === 'add', text: 'Glow (adds light)' }), h('option', { value: 'normal', selected: l.blend === 'normal', text: 'Paint (covers)' })),
+    h('button', { class: 'btn small', 'aria-pressed': String(S.hl), title: 'Dim everything that is not part of this layer', onclick: () => { S.hl = !S.hl; store.set('hl', S.hl ? '1' : '0'); refreshHighlight(); renderTabs(); } }, 'Highlight'),
+    h('div', { class: 'bhelp', text: (BLEND[l.blend] || ['', ''])[1] }),
     h('div', { class: 'row' },
       h('button', { class: 'btn small', disabled: idx === S.cur.layers.length - 1, onclick: () => moveLayer(idx, 1) }, 'Draw above'),
       h('button', { class: 'btn small', disabled: idx === 0, onclick: () => moveLayer(idx, -1) }, 'Draw below'),
@@ -867,15 +910,15 @@ function tabEdit(body) {
   body.append(h('div', { class: 'sec' }, h('h3', { text: 'Explore one setting' }),
     h('div', { class: 'row' }, sel, h('button', { class: 'btn small', onclick: () => openExplore(l, sel.value) }, 'Compare 6'))));
 }
-// A palette cycle's ramp: the colours as a strip, and a helper that builds an evenly stepped ramp
-// between two palette colours (new slots named after the layer, e.g. lava1..lava6).
+// A palette cycle's ramp: the colors as a strip, and a helper that builds an evenly stepped ramp
+// between two palette colors (new slots named after the layer, e.g. lava1..lava6).
 function rampTools(l) {
   const n = Math.round(+l.params.count || 2), pal = S.cur.palette, keys = Object.keys(pal);
-  const strip = h('div', { class: 'ramp', title: 'The ramp, in the order colours flow' },
+  const strip = h('div', { class: 'ramp', title: 'The ramp, in the order colors flow' },
     Array.from({ length: n }, (_, k) => h('span', { style: `background:${pal[l.params['c' + k]] || '#f0f'}`, title: l.params['c' + k] })));
   const pick = (v, label) => h('select', { class: 'tin', 'aria-label': label }, keys.map(k => h('option', { value: k, selected: k === v, text: k })));
   const a = pick(l.params.c0, 'Ramp starts at'), b = pick(l.params['c' + (n - 1)], 'Ramp ends at');
-  const steps = h('input', { class: 'num', type: 'number', min: 2, max: 16, value: n, 'aria-label': 'Colours in the ramp', style: 'width:46px' });
+  const steps = h('input', { class: 'num', type: 'number', min: 2, max: 16, value: n, 'aria-label': 'Colors in the ramp', style: 'width:46px' });
   const back = h('input', { type: 'checkbox', 'aria-label': 'And back again' });
   const build = () => {
     const N = Math.max(2, Math.min(16, Math.round(+steps.value || n))), A = FX.hexToRgb(pal[a.value]), B = FX.hexToRgb(pal[b.value]);
@@ -891,12 +934,15 @@ function rampTools(l) {
 }
 function effectSettings(body) {
   const c = S.cur.canvas, b = S.base ? FX.normalizeEffect(S.base).canvas : {};
-  const sec = h('div', { class: 'sec' }, h('h3', { text: 'Effect settings' }));
+  const px = c.mode === 'pixel' ? c.pixelSize : c.size;
+  const sec = h('details', { class: 'sec', open: S.effOpen || !S.cur.layers.length, ontoggle: e => { S.effOpen = e.target.open; } },
+    h('summary', {}, 'Effect', h('span', { class: 'mono', text: `${px}×${px} px · ${c.frames} frames · ${c.fps} fps · ${(c.frames / c.fps).toFixed(2)} s` })));
+  sec.append(h('div', { class: 'param' }, h('label', { text: 'Name' }), h('div', { class: 'wide' }, h('input', { class: 'tin', value: S.cur.name || '', 'aria-label': 'Effect name', onchange: e => renameEffect(e.target.value) }))));
   const specs = [
     { key: 'frames', label: 'Frames', type: 'int', min: 4, max: 96, step: 1 },
-    { key: 'fps', label: 'FPS', type: 'int', min: 6, max: 60, step: 1 },
-    { key: 'size', label: 'Smooth size', type: 'int', min: 32, max: 256, step: 8, help: 'Frame size in pixels in smooth mode.' },
-    { key: 'pixelSize', label: 'Pixel size', type: 'int', min: 16, max: 128, step: 4, help: 'Frame size in pixels in pixel mode.' },
+    { key: 'fps', label: 'Frame rate', type: 'int', min: 6, max: 60, step: 1, help: 'Frames per second.' },
+    { key: 'size', label: 'Smooth size', type: 'int', min: 32, max: 256, step: 8, help: 'Resolution in Smooth mode: frame width and height in pixels.' },
+    { key: 'pixelSize', label: 'Pixel size', type: 'int', min: 16, max: 128, step: 4, help: 'Resolution in Pixel mode: frame width and height in pixels.' },
     { key: 'alphaCut', label: 'Alpha cut', type: 'num', min: 0.05, max: 0.95, step: 0.01, help: 'Pixel mode: how solid a pixel must be to be drawn.' },
   ];
   for (const s of specs) sec.append(paramRow(s, c[s.key], b[s.key], v => { c[s.key] = v; edited(); }, v => { c[s.key] = v; rerender(); }));
@@ -905,35 +951,54 @@ function effectSettings(body) {
   sec.append(h('div', { class: 'param' }, h('label', { text: 'Dither' }), h('div', { class: 'wide' }, h('input', { type: 'checkbox', checked: c.dither, 'aria-label': 'Dither', onchange: e => { c.dither = e.target.checked; edited(); } }), h('span', { class: 'muted', text: 'Pixel mode edge dithering' }))));
   sec.append(h('div', { class: 'param' }, h('label', { class: S.base && S.base.seed !== S.cur.seed ? 'changed' : '', text: 'Random seed' }),
     h('div', { class: 'wide' }, h('span', { class: 'mono', text: String(S.cur.seed) }), h('button', { class: 'btn small', onclick: () => { S.cur.seed = Math.floor(Math.random() * 9999) + 1; edited(); } }, 'Reroll'))));
+  sec.append(h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn small', onclick: downloadEngines }, 'Download for Godot, Defold + other engines'), h('button', { class: 'btn small', onclick: download }, 'Sprite sheets only'), h('button', { class: 'btn small', onclick: recordVideo }, 'Preview video')));
+  const zone = h('div', { class: 'danger-zone row' });
+  const ask = () => {
+    zone.textContent = '';
+    zone.append(h('span', { text: `Delete "${S.cur.name || EID}" with all its versions, notes and images? This can't be undone.` }),
+      h('button', { class: 'btn small danger', onclick: deleteEffect }, 'Delete it'), h('button', { class: 'btn small ghost', onclick: () => { zone.textContent = ''; zone.append(delBtn); } }, 'Keep it'));
+  };
+  const delBtn = h('button', { class: 'btn small danger', disabled: !S.db, onclick: ask }, 'Delete this effect');
+  zone.append(delBtn); sec.append(zone);
   body.append(sec);
+}
+async function renameEffect(name) {
+  name = String(name || '').trim().slice(0, 60); if (!name || name === S.cur.name) return;
+  S.cur.name = name; edited();
+  if (S.db) S.db.doc('effects/' + EID).set({ kind: 'index', name, createdAt: S.indexCreated || now(), t: now() }).catch(() => {});
+}
+async function deleteEffect() {
+  if (!S.db) return;
+  clearTimeout(draftTimer); S.deleting = true;
+  try {
+    for (const id of S.allIds) await item(id).delete();
+    await S.db.doc('effects/' + EID).delete();
+  } catch (e) { S.deleting = false; toast('Could not delete: ' + (e.code || e.message)); return; }
+  const next = S.effects.filter(x => x.id !== EID).sort((a, b) => a.name.localeCompare(b.name))[0];
+  location.hash = next ? next.id : ''; location.reload();
 }
 function moveLayer(i, d) { const L = S.cur.layers; const j = i + d; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; edited(); }
 function dupLayer(l) { let n = 2; while (layerById(l.id + '_' + n)) n++; const c = clone(l); c.id = l.id + '_' + n; c.label = l.label + ' ' + n; S.cur.layers.splice(S.cur.layers.indexOf(l) + 1, 0, c); S.sel = c.id; edited(); }
 function delLayer(l) {
   if (S.cur.layers.length <= 1) { toast('An effect needs at least one layer.'); return; }
   S.cur.layers = S.cur.layers.filter(x => x !== l); S.sel = null; S.muted.delete(l.id); if (S.solo === l.id) S.solo = null; edited();
-  toast(`Deleted ${l.label}. History keeps the saved version.`);
+  toast(`Deleted ${l.label}.`, { label: 'Undo', run: () => undo() });
 }
 
-// --------------------------------------------------------- Colours tab
-function tabColours(body) {
+// --------------------------------------------------------- Colors tab
+function tabColors(body) {
   const base = S.base ? FX.normalizeEffect(S.base).palette : {};
   const pal = h('div', { class: 'pal' });
   for (const [name, hex] of Object.entries(S.cur.palette)) {
     const hexIn = h('input', { class: 'tin mono', value: hex, 'aria-label': name + ' hex', onchange: e => setSlot(name, e.target.value) });
     pal.append(h('div', { class: 'prow' },
-      h('input', { type: 'color', class: 'swatch', value: /^#[0-9a-f]{6}$/i.test(hex) ? hex : '#ff00ff', 'aria-label': name + ' colour', oninput: e => { hexIn.value = e.target.value; S.cur.palette[name] = e.target.value; rerender(); }, onchange: e => setSlot(name, e.target.value) }),
+      h('input', { type: 'color', class: 'swatch', value: /^#[0-9a-f]{6}$/i.test(hex) ? hex : '#ff00ff', 'aria-label': name + ' color', oninput: e => { hexIn.value = e.target.value; S.cur.palette[name] = e.target.value; rerender(); }, onchange: e => setSlot(name, e.target.value) }),
       h('span', { class: base[name] !== hex ? 'tag changed' : '', style: 'overflow:hidden;text-overflow:ellipsis', text: name }),
       hexIn,
-      h('button', { class: 'ibtn', title: 'Remove colour', 'aria-label': 'Remove ' + name, onclick: () => removeSlot(name) }, '×')));
+      h('button', { class: 'ibtn', title: 'Remove color', 'aria-label': 'Remove ' + name, onclick: () => removeSlot(name) }, '×')));
   }
-  const ta = h('textarea', { class: 'tin mono', placeholder: '#ffcf5c\n#ff8a2a\nff3b1f   (any hex codes; Lospec .hex works)' });
   body.append(h('div', { class: 'sec' }, h('h3', { text: 'Palette' }),
-    pal, h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn small', onclick: () => { let n = 1; while (S.cur.palette['c' + n]) n++; S.cur.palette['c' + n] = '#ffffff'; edited(); } }, 'Add colour'))));
-  body.append(h('div', { class: 'sec' }, h('h3', { text: 'Paste hex codes' }), ta,
-    h('div', { class: 'row', style: 'margin-top:6px' },
-      h('button', { class: 'btn small', onclick: () => { const hs = parseHexes(ta.value); let n = 1; for (const x of hs) { while (S.cur.palette['c' + n]) n++; S.cur.palette['c' + n] = x; } edited(); toast(`Added ${hs.length} colours`); } }, 'Add as new colours'),
-      h('button', { class: 'btn small', onclick: () => { const hs = parseHexes(ta.value); const names = Object.keys(S.cur.palette); hs.forEach((x, i) => { if (names[i]) S.cur.palette[names[i]] = x; }); edited(); toast(`Replaced ${Math.min(hs.length, names.length)} colours in order`); } }, 'Replace in order'))));
+    pal, h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn small', onclick: () => { let n = 1; while (S.cur.palette['c' + n]) n++; S.cur.palette['c' + n] = '#ffffff'; edited(); } }, 'Add color'))));
 }
 function setSlot(name, val) {
   let v = String(val).trim(); if (!v.startsWith('#')) v = '#' + v;
@@ -942,10 +1007,9 @@ function setSlot(name, val) {
 }
 function removeSlot(name) {
   const used = S.cur.layers.some(l => FX.TYPES[l.type].params.some(p => p.type === 'color' && l.params[p.key] === name));
-  if (used) { toast(`"${name}" is used by a layer. Change that layer's colour first.`); return; }
+  if (used) { toast(`"${name}" is used by a layer. Change that layer's color first.`); return; }
   delete S.cur.palette[name]; edited();
 }
-const parseHexes = t => (String(t).match(/#?[0-9a-fA-F]{6}\b/g) || []).map(x => '#' + x.replace('#', '').toLowerCase());
 
 // ------------------------------------------------------------ Notes tab
 function noteCard(n, idx) {
@@ -1046,12 +1110,12 @@ function tabRefs(body) {
   for (const r of S.refs) {
     const beside = S.sideRef && S.sideRef.assetId === r.assetId, asBg = S.bg === 'ref' && S.bgRef && S.bgRef.assetId === r.assetId;
     grid.append(h('div', { class: 'ref' },
-      h('img', { src: refUrl(r), alt: refName(r), title: 'Click to pick colours', onclick: () => openRef(r) }),
+      h('img', { src: refUrl(r), alt: refName(r), title: 'Click to pick colors', onclick: () => openRef(r) }),
       h('input', { class: 'tin', value: r.caption || '', placeholder: 'What to take from this?', 'aria-label': 'Reference caption', onchange: e => S.db && item(r.id).update({ caption: e.target.value, t: now() }) }),
       h('div', { class: 'row' },
         h('button', { class: 'btn small', 'aria-pressed': String(!!beside), onclick: () => showBeside(beside ? null : r) }, 'Beside effect'),
         h('button', { class: 'btn small', 'aria-pressed': String(!!asBg), onclick: () => setBackground(asBg ? 'dark' : 'ref:' + r.assetId) }, 'As background'),
-        h('button', { class: 'btn small', onclick: () => openRef(r) }, 'Pick colours'),
+        h('button', { class: 'btn small', onclick: () => openRef(r) }, 'Pick colors'),
         S.assets ? h('button', { class: 'btn small ghost danger', onclick: () => deleteRef(r) }, 'Remove') : null)));
   }
   body.append(grid);
@@ -1124,57 +1188,115 @@ async function deleteRef(r) {
   } catch (e) { toast('Could not remove: ' + (e.code || e.message)); }
 }
 
-// ---------------------------------------------------------- Measure tab
-function tabMeasure(body) {
-  const m = S.metrics;
-  if (!m) { body.append(h('div', { class: 'empty', text: 'Measuring…' })); return; }
-  const sec = h('div', { class: 'sec' });
-  sec.append(h('div', { class: 'spark' }, h('div', { class: 'lbl' }, h('span', { text: 'Brightness per frame' }), h('span', { class: 'mono', text: `peak f${m.summary.peakFrame}` })), spark(m.perFrame.energy, '#ffcf5c', S.frame, m.summary.peakFrame, 'Brightness per frame')));
-  sec.append(h('div', { class: 'spark' }, h('div', { class: 'lbl' }, h('span', { text: 'Reach (90% radius)' }), h('span', { class: 'mono', text: `max ${m.summary.maxRadius.toFixed(2)}` })), spark(m.perFrame.radius, '#57d1c0', S.frame, undefined, 'Radius per frame')));
-  const facts = h('dl', { class: 'facts mono' });
-  const add = (k, v) => facts.append(h('dt', { text: k }), h('dd', { text: v }));
-  add('Peak frame', m.summary.peakFrame); add('Fades out by', 'f' + m.summary.fadeFrame);
-  add('Max coverage', Math.round(m.summary.maxCoverage * 100) + '%'); add('Max overdraw', m.summary.maxOverdraw.toFixed(1) + '×');
-  if (S.cur.canvas.mode === 'pixel') add('Stray pixels', m.summary.orphanPixels);
-  if (m.summary.bakedKB !== undefined) add('As flipbooks', m.summary.bakedKB + ' KB');
-  if (m.summary.liveKB !== undefined) add('With live shaders', m.summary.liveKB + ' KB of images');
-  if (m.summary.shaderCost) add('Live shader cost', m.summary.shaderCost + ' / px');
-  sec.append(facts, h('h3', { text: 'Checks' }));
-  for (const c of m.checks) sec.append(h('div', { class: 'check' }, h('span', { class: 'dot ' + (c.pass ? 'ok' : 'bad') }), h('span', { text: c.label }), h('span', { class: 'mono', text: String(c.actual) })));
-  body.append(sec);
-}
-
 // ---------------------------------------------------------- History tab
 function tabHistory(body) {
-  S.cmpSel = S.cmpSel || new Set();
-  if (S.versions.length > 1) {
-    const btn = h('button', { class: 'btn small', disabled: S.cmpSel.size < 2, onclick: () => openCompare({ title: 'Saved versions', question: '',
-      options: S.versions.filter(v => S.cmpSel.has(v.version)).map(v => ({ key: 'v' + v.version, label: v.message || ago(v.savedAt), effect: FX.normalizeEffect(v.effect) })) }) }, `Compare selected (${S.cmpSel.size})`);
-    body.append(h('div', { class: 'sec row' }, btn));
+  const n = changes().length;
+  // where you are now
+  const now0 = h('div', { class: 'card' },
+    h('div', { class: 'meta' }, h('span', { class: 'dot ' + (n ? 'warn' : 'ok') }), h('strong', { text: 'Now' }),
+      h('span', { text: !n ? (S.baseVersion ? `same as v${S.baseVersion}` : 'no version saved yet') : (S.baseVersion ? `v${S.baseVersion} + ` : '') + `${n} edit${n > 1 ? 's' : ''}` }),
+      h('span', { text: !S.db ? 'offline: kept in this tab only' : S.saveState === 'failed' ? 'autosave failed' : 'autosaved' })));
+  if (n) {
+    const ul = h('ul', { class: 'diff', hidden: true }, changeItems(S.base, S.cur));
+    now0.append(ul, h('div', { class: 'row' },
+      h('button', { class: 'btn small', onclick: e => { ul.hidden = !ul.hidden; e.currentTarget.textContent = ul.hidden ? 'Show edits' : 'Hide edits'; } }, 'Show edits'),
+      S.baseVersion ? h('button', { class: 'btn small', onclick: () => { S.cur = FX.normalizeEffect(S.base); if (S.sel && !layerById(S.sel)) S.sel = null; edited(); toast(`Back to v${S.baseVersion}.`, { label: 'Undo', run: () => undo() }); } }, `Discard edits (back to v${S.baseVersion})`) : null,
+      S.db ? h('button', { class: 'btn small primary', onclick: () => $('saveBtn').click() }, `Save as v${S.baseVersion + 1}`) : null));
   }
-  if (!S.versions.length) { body.append(h('div', { class: 'empty' }, S.db ? 'No saved versions yet.' : 'Version history needs the Claude app.')); return; }
+  body.append(now0);
+  // undo steps of this visit
+  if (S.undo.length || S.redo.length) {
+    const sec = h('div', { class: 'sec' }, h('h3', { text: 'Recent edits' }));
+    const ul = h('ul', { class: 'steps' });
+    const snaps = S.undo.map(u => u.snap).concat([S.snap]);
+    for (let i = S.undo.length - 1, k = 1; i >= Math.max(0, S.undo.length - 15); i--, k++) {
+      const kk = k;
+      ul.append(h('li', {}, h('span', { text: describeStep(snaps[i], snaps[i + 1]) }), h('span', { class: 'muted', style: 'flex:none', text: ago(new Date(S.undo[i].at).toISOString()) }),
+        h('button', { class: 'btn small', title: 'Undo this and every edit after it', onclick: () => undo(kk) }, 'Undo')));
+    }
+    if (S.redo.length) ul.prepend(h('li', { class: 'now' }, h('span', { text: `${S.redo.length} undone edit${S.redo.length > 1 ? 's' : ''}` }), h('button', { class: 'btn small', onclick: () => redo() }, 'Redo')));
+    sec.append(ul); body.append(sec);
+  }
+  // saved versions, newest first, each with a strip of four frames
+  const sec = h('div', { class: 'sec' }, h('h3', { text: 'Saved versions' }));
+  body.append(sec);
+  if (!S.versions.length) { sec.append(h('div', { class: 'muted', text: S.db ? 'None yet. Save a version to keep a checkpoint you can come back to.' : 'Versions need the Claude app.' })); return; }
   S.versions.forEach((v, i) => {
     const prev = S.versions[i + 1];
     const d = prev ? FX.diff(prev.effect, v.effect) : (v.changes || []);
-    const details = h('ul', { class: 'diff', hidden: true }, d.slice(0, 80).map(c => h('li', {}, c.path + ': ', h('span', { class: 'from', text: JSON.stringify(c.from) }), ' → ', h('span', { class: 'to', text: JSON.stringify(c.to) }))));
+    const details = h('ul', { class: 'diff', hidden: true }, changeItems(prev ? prev.effect : null, v.effect, v.changes));
+    const isCur = v.version === S.baseVersion && !n;
     body.append(h('div', { class: 'card' + (v.savedBy === 'claude' ? ' claude' : '') },
-      h('div', { class: 'meta' }, h('input', { type: 'checkbox', 'aria-label': 'Compare v' + v.version, checked: S.cmpSel.has(v.version), onchange: e => { e.target.checked ? S.cmpSel.add(v.version) : S.cmpSel.delete(v.version); renderTabs(); } }), h('strong', { text: 'v' + v.version }), h('span', { text: v.savedBy === 'claude' ? 'Claude' : 'You' }), h('span', { text: ago(v.savedAt) }), h('span', { text: d.length + ' changes' }), v.version === S.baseVersion ? h('span', { class: 'tag', text: 'current' }) : null),
+      versionThumb(v),
+      h('div', { class: 'meta' }, h('strong', { text: 'v' + v.version }), h('span', { text: v.savedBy === 'claude' ? 'Claude' : 'You' }), h('span', { text: ago(v.savedAt) }), h('span', { text: d.length + ' change' + (d.length === 1 ? '' : 's') }), isCur ? h('span', { class: 'tag', text: 'showing' }) : null),
       v.message ? h('div', { class: 'txt', text: v.message }) : null,
       details,
       h('div', { class: 'row' },
-        h('button', { class: 'btn small', onclick: e => { details.hidden = !details.hidden; e.currentTarget.textContent = details.hidden ? 'Show changes' : 'Hide changes'; } }, 'Show changes'),
-        v.version !== S.baseVersion ? h('button', { class: 'btn small', onclick: () => { S.cur = FX.normalizeEffect(v.effect); edited(); toast(`Loaded v${v.version} as unsaved changes`); } }, 'Load into editor') : null)));
+        isCur ? null : h('button', { class: 'btn small primary', onclick: () => { S.cur = FX.normalizeEffect(v.effect); if (S.sel && !layerById(S.sel)) S.sel = null; edited(); toast(`Now showing v${v.version}. Undo brings back what you had.`, { label: 'Undo', run: () => undo() }); } }, 'Go back to this'),
+        isCur ? null : h('button', { class: 'btn small', onclick: () => openCompare({ title: `v${v.version} or now`, question: 'Pick one to keep working from.', options: [{ key: 'v' + v.version, label: v.message || ago(v.savedAt), effect: FX.normalizeEffect(v.effect) }, { key: 'Now', label: n ? 'your current edits' : 'v' + S.baseVersion, effect: FX.normalizeEffect(clean(S.cur)) }] }) }, 'Compare with now'),
+        h('button', { class: 'btn small ghost', onclick: e => { details.hidden = !details.hidden; e.currentTarget.textContent = details.hidden ? 'What changed' : 'Hide'; } }, 'What changed'))));
   });
-  body.append(h('div', { class: 'sec row' }, h('button', { class: 'btn small', onclick: downloadEngines }, 'Download for Godot, Defold + other engines'), h('button', { class: 'btn small', onclick: download }, 'Sprite sheets only'), h('button', { class: 'btn small', onclick: recordVideo }, 'Preview video')));
+}
+// One line per change, in the Studio's words ("Sparks · Count: 50 → 60", "Color ice1: #… → #…").
+function changeText(c, eff) {
+  const show = v => (typeof v === 'number' ? String(+v.toFixed(3)) : typeof v === 'string' ? v : JSON.stringify(v));
+  const [head, key] = String(c.path).split('.');
+  let what = c.path;
+  if (head === 'palette') what = 'Color ' + key;
+  else if (head === 'canvas') what = ({ frames: 'Frames', fps: 'Frame rate', size: 'Smooth size', pixelSize: 'Pixel size', mode: 'Mode', loop: 'Seamless loop', tile: 'Tiles', alphaCut: 'Alpha cut', dither: 'Dither' })[key] || key;
+  else if (head === 'seed') what = 'Random seed';
+  else if (c.path === 'layer order') return 'Layer order changed';
+  else {
+    const l = eff && eff.layers.find(x => x.id === head);
+    if (!key) return `${l ? l.label : head}: ${c.to === 'removed' ? 'removed' : 'added'}`;
+    const spec = l && FX.TYPES[l.type] && FX.TYPES[l.type].params.find(p => p.key === key);
+    what = `${l ? l.label : head} · ${spec ? spec.label : key === 'blend' ? 'Blend' : key === 'enabled' ? 'On' : key === 'label' ? 'Name' : key}`;
+    if (spec && spec.type === 'choice') return `${what}: ${spec.options[c.from] ?? c.from} → ${spec.options[c.to] ?? c.to}`;
+    if (key === 'blend') return `${what}: ${(BLEND[c.from] || [c.from])[0]} → ${(BLEND[c.to] || [c.to])[0]}`;
+    if (spec && spec.type === 'code') return `${what}: edited`;
+  }
+  return `${what}: ${show(c.from)} → ${show(c.to)}`;
+}
+function changeItems(a, b, fallback) {
+  const d = a ? FX.diff(a, b) : (fallback || []), eff = FX.normalizeEffect(b), out = d.slice(0, 60).map(c => h('li', { text: changeText(c, eff) }));
+  if (d.length > 60) out.push(h('li', { class: 'muted', text: `…and ${d.length - 60} more` }));
+  return out;
+}
+function describeStep(a, b) {
+  try {
+    const A = JSON.parse(a), B = JSON.parse(b), d = FX.diff(A, B), eff = FX.normalizeEffect(B);
+    if (!d.length) return 'No visible change';
+    return changeText(d[0], d[0].to === 'removed' ? FX.normalizeEffect(A) : eff) + (d.length > 1 ? ` and ${d.length - 1} more` : '');
+  } catch (e) { return 'Edit'; }
+}
+// Four frames of a saved version side by side, rendered once and kept.
+S.thumbs = {};
+function versionThumb(v) {
+  const key = v.version + ':' + (v.savedAt || '');
+  if (S.thumbs[key]) return h('img', { class: 'vthumb', src: S.thumbs[key], alt: `v${v.version}, four frames` });
+  const img = h('img', { class: 'vthumb', alt: `v${v.version}, four frames` });
+  setTimeout(() => {
+    try {
+      const e = Object.assign(FX.normalizeEffect(v.effect), {}); const N = fxSize(e), F = e.canvas.frames, groups = FX.passGroups(e);
+      const cv = document.createElement('canvas'); cv.width = N * 4; cv.height = N; const ctx = cv.getContext('2d');
+      [0.1, 0.3, 0.5, 0.75].forEach((t, k) => {
+        const r = FX.renderPassFrame(e, Math.min(F - 1, Math.round(t * F)), groups, { sources: S.sources });
+        const passes = r.images.map((im, i) => { const c = document.createElement('canvas'); c.width = c.height = N; c.getContext('2d').putImageData(new ImageData(im, N, N), 0, 0); return { canvas: c, blend: groups[i].blend }; });
+        ctx.save(); ctx.translate(k * N, 0); paintBg(ctx, N, N); paintFrame(ctx, passes, N, N); ctx.restore();
+      });
+      img.src = S.thumbs[key] = cv.toDataURL();
+    } catch (err) { img.remove(); }
+  }, 30);
+  return img;
 }
 
 // --------------------------------------------------- compare (variant grid)
 function openCompare(cfg) {
-  closeOverlay(); closeComposer(); setPlaying(true);
+  closeOverlay(); closeComposer(); setPlaying(true); $('hlChip').hidden = true;
   S.lastCompare = cfg;
   const cells = cfg.options.map(o => ({ key: o.key, label: o.label, detail: o.detail, effect: o.effect, cache: { gen: 0, size: 64, groups: [], frames: [], sources: o.srcMap }, canvas: h('canvas', { width: 1, height: 1 }) }));
   const ov = { kind: 'compare', cfg, cells, selected: null };
-  const comment = h('input', { class: 'tin', hidden: cfg.title === 'New effect', placeholder: cfg.proposal ? 'Why this one? What would you change? (optional)' : 'Optional note', 'aria-label': 'Comment' });
+  const comment = h('input', { class: 'tin', hidden: !cfg.proposal && !cfg.handoff, placeholder: cfg.proposal ? 'Why this one? What would you change? (optional)' : 'Optional note', 'aria-label': 'Comment' });
   const useBtn = h('button', { class: 'btn primary', disabled: true, onclick: () => finishCompare(ov, comment.value) }, 'Pick one above');
   const verb = cfg.picked ? 'Use ' : 'Choose ';
   const select = (key, el) => { ov.selected = key; grid.querySelectorAll('.cell:not(.refcell)').forEach(x => x.setAttribute('aria-pressed', String(x === el))); useBtn.disabled = false; useBtn.textContent = verb + key; };
@@ -1189,7 +1311,11 @@ function openCompare(cfg) {
   if (ref) grid.append(h('div', { class: 'cell refcell' }, h('img', { src: refUrl(ref), alt: refName(ref) }), h('div', { class: 'row' }, h('span', { class: 'k', style: 'color:var(--muted)', text: 'Ref' }), h('span', { class: 'cl', text: refName(ref) }))));
   const node = h('div', { class: 'overlay', role: 'dialog', 'aria-label': cfg.title },
     h('div', { class: 'ohead gut' }, h('h3', { text: cfg.title }), h('div', { class: 'spacer' }),
-      h('button', { class: 'btn small', onclick: () => setPlaying(!S.playing) }, 'Play / pause'),
+      h('div', { class: 'row', style: 'gap:4px' },
+        h('button', { class: 'btn small playsync', style: 'min-width:56px', onclick: () => setPlaying(!S.playing) }, S.playing ? 'Pause' : 'Play'),
+        h('button', { class: 'ibtn', 'aria-label': 'Previous frame', onclick: () => { setPlaying(false); setFrame(S.frame - 1); } }, '◀'),
+        h('button', { class: 'ibtn', 'aria-label': 'Next frame', onclick: () => { setPlaying(false); setFrame(S.frame + 1); } }, '▶'),
+        h('select', { class: 'speedsync', 'aria-label': 'Playback speed', onchange: e => setSpeed(e.target.value) }, [2, 1, 0.5, 0.25].map(v => h('option', { value: v, selected: v === S.speed, text: (v === 0.5 ? '½' : v === 0.25 ? '¼' : v) + '×' })))),
       h('button', { class: 'btn ghost', onclick: closeOverlay }, 'Close'),
       cfg.question ? h('p', { text: cfg.question }) : null, cfg.extra || null),
     h('div', { class: 'obody gut' }, grid),
@@ -1251,17 +1377,17 @@ function openExplore(l, key) {
 // ------------------------------------------------------ reference picker
 function openRef(r) {
   closeOverlay(); closeComposer();
-  const cv = h('canvas', { width: 1, height: 1, 'aria-label': 'Reference image. Click to pick a colour.' });
-  const sw = h('span', { class: 'sw' }), hexEl = h('span', { class: 'mono', text: 'Click the image to pick a colour' });
-  const slotSel = h('select', { class: 'tin', style: 'width:auto', 'aria-label': 'Palette colour to set' }, Object.keys(S.cur.palette).map(k => h('option', { value: k, text: k })));
+  const cv = h('canvas', { width: 1, height: 1, 'aria-label': 'Reference image. Click to pick a color.' });
+  const sw = h('span', { class: 'sw' }), hexEl = h('span', { class: 'mono', text: 'Click the image to pick a color' });
+  const slotSel = h('select', { class: 'tin', style: 'width:auto', 'aria-label': 'Palette color to set' }, Object.keys(S.cur.palette).map(k => h('option', { value: k, text: k })));
   let picked = null;
-  const node = h('div', { class: 'overlay', role: 'dialog', 'aria-label': 'Pick colours from reference' },
-    h('div', { class: 'ohead gut' }, h('h3', { text: 'Pick colours: ' + refName(r) }), h('div', { class: 'spacer' }), h('button', { class: 'btn ghost', onclick: closeOverlay }, 'Close')),
+  const node = h('div', { class: 'overlay', role: 'dialog', 'aria-label': 'Pick colors from reference' },
+    h('div', { class: 'ohead gut' }, h('h3', { text: 'Pick colors: ' + refName(r) }), h('div', { class: 'spacer' }), h('button', { class: 'btn ghost', onclick: closeOverlay }, 'Close')),
     h('div', { class: 'obody gut' }, h('div', { class: 'refview' }, cv)),
     h('div', { class: 'ofoot gut' }, h('div', { class: 'picked' }, sw, hexEl),
       h('span', { class: 'muted', text: 'Set' }), slotSel,
       h('button', { class: 'btn small', onclick: () => { if (picked) { S.cur.palette[slotSel.value] = picked; edited(); toast(`${slotSel.value} is now ${picked}`); } } }, 'Apply'),
-      h('button', { class: 'btn small', onclick: () => { if (picked) { let n = 1; while (S.cur.palette['ref' + n]) n++; S.cur.palette['ref' + n] = picked; edited(); toast(`Added ref${n} ${picked}`); } } }, 'Add as new colour')));
+      h('button', { class: 'btn small', onclick: () => { if (picked) { let n = 1; while (S.cur.palette['ref' + n]) n++; S.cur.palette['ref' + n] = picked; edited(); toast(`Added ref${n} ${picked}`); } } }, 'Add as new color')));
   document.body.append(node);
   S.overlay = { kind: 'ref', node };
   const im = new Image();
@@ -1279,10 +1405,10 @@ function openRef(r) {
       let r0 = 0, g0 = 0, b0 = 0, n = d.length / 4; for (let i = 0; i < d.length; i += 4) { r0 += d[i]; g0 += d[i + 1]; b0 += d[i + 2]; }
       picked = FX.rgbToHex([r0 / n / 255, g0 / n / 255, b0 / n / 255]);
       sw.style.background = picked; hexEl.textContent = picked;
-    } catch (e) { hexEl.textContent = 'This image does not allow colour picking.'; }
+    } catch (e) { hexEl.textContent = 'This image does not allow color picking.'; }
   });
 }
-function closeOverlay() { if (S.overlay) { S.overlay.node.remove(); S.overlay = null; renderChoiceBar(); } }
+function closeOverlay() { if (S.overlay) { S.overlay.node.remove(); S.overlay = null; renderChoiceBar(); refreshHighlight(); } }
 
 // --------------------------------------------------- Ask Claude (in-page)
 // Claude in the page sees only what we send: the effect, the parameter ranges, the measurements,
@@ -1367,7 +1493,7 @@ function frameLook(effect, f) {
     lines.push('|' + line + '|');
   }
   const hex = wa > 0 ? FX.rgbToHex([wr / wa / 255, wg / wa / 255, wb / wa / 255]) : null;
-  return { frame: f, coverage: +(cov / (N * N)).toFixed(3), meanColour: hex, map: lines.join('\n') };
+  return { frame: f, coverage: +(cov / (N * N)).toFixed(3), meanColor: hex, map: lines.join('\n') };
 }
 const straight8 = prem => { const o = new Uint8ClampedArray(prem.length); for (let i = 0; i < prem.length; i += 4) { const a = Math.min(1, prem[i + 3]); if (a <= 0) continue; o[i] = Math.min(1, prem[i] / a) * 255 + 0.5; o[i + 1] = Math.min(1, prem[i + 1] / a) * 255 + 0.5; o[i + 2] = Math.min(1, prem[i + 2] / a) * 255 + 0.5; o[i + 3] = a * 255 + 0.5; } return o; };
 function sampleFrames(F, n) { const k = Math.min(n, F), out = []; for (let i = 0; i < k; i++) out.push(Math.round(i * F / k)); return out; }
@@ -1393,7 +1519,7 @@ function seamsOf(effect) {
       strength: `brightness jumps ${sm.jump} across it vs ${sm.typical} nearby (${sm.ratio}x), in ${sm.frames} frames; it stays put while the content moves`, drawnBy: by, dir: sm.dir, at: sm.at, size: N };
   });
 }
-// Exact pixels of a small area: hex colours and which layer draws each (for Claude to check a detail).
+// Exact pixels of a small area: hex colors and which layer draws each (for Claude to check a detail).
 function lookCloser(base, input) {
   const x0 = Math.max(0, Math.round(+input.x || 0)), y0 = Math.max(0, Math.round(+input.y || 0)), w = Math.max(1, Math.min(16, Math.round(+input.w || 12))), hh = Math.max(1, Math.min(16, Math.round(+input.h || 12)));
   const x = input.option ? applyAskOption(base, input.option) : null, e = FX.normalizeEffect(x ? x.effect : base);
@@ -1409,7 +1535,7 @@ function lookCloser(base, input) {
     }
     rows.push(`y=${y}: ${cs.join(' ')}`); owners.push(`y=${y}: ${os.join('')}`);
   }
-  return { frame: f, size: N, from: { x: x0, y: y0 }, colours: rows.join('\n'), layers: r.layers.map((L, k) => `${letters[k]}=${L.id}`).join(' '), drawnBy: owners.join('\n') };
+  return { frame: f, size: N, from: { x: x0, y: y0 }, colors: rows.join('\n'), layers: r.layers.map((L, k) => `${letters[k]}=${L.id}`).join(' '), drawnBy: owners.join('\n') };
 }
 function lookFrames(effect) { const F = effect.canvas.frames; return [0, Math.round(F / 4), Math.round(F / 2), Math.round(F * 3 / 4)]; }
 function previewReport(base, option) {
@@ -1446,8 +1572,8 @@ function askPrompt(ask) {
   const sprites = Object.entries(S.sources).map(([k, v]) => k + (v.grid ? ` (animated sheet, ${v.grid.frames} frames)` : '')).join(', ');
   return [
     'You edit a 2D game visual effect (rendered to a sprite-sheet animation and live shaders) for an artist. The effect is a stack of layers drawn bottom to top; each layer has typed parameters.',
-    'Units: time in frames at ' + e.canvas.fps + ' fps over ' + e.canvas.frames + ' frames (loop: ' + !!e.canvas.loop + '); distance in "u" where 1u is half the frame width, x right, y down, 0,0 = centre. Colour parameters name palette slots.',
-    'Every layer type you can use (type (engine, blend[, reads below]): param=default[min..max unit], @name = palette colour, ~ease, {choices}):\n' + FX.catalog(),
+    'Units: time in frames at ' + e.canvas.fps + ' fps over ' + e.canvas.frames + ' frames (loop: ' + !!e.canvas.loop + '); distance in "u" where 1u is half the frame width, x right, y down, 0,0 = center. Color parameters name palette slots.',
+    'Every layer type you can use (type (engine, blend[, reads below]): param=default[min..max unit], @name = palette color, ~ease, {choices}):\n' + FX.catalog(),
     'Current layers, bottom to top: ' + JSON.stringify(e.layers.map(l => ({ id: l.id, type: l.type, label: l.label, blend: l.blend, params: l.params }))),
     'Palette: ' + JSON.stringify(e.palette) + (sprites ? '. Sprites available for "source" parameters: ' + sprites : '. No sprites are uploaded yet.'),
     m ? 'Measured now: brightness peaks at frame ' + m.peakFrame + ', visible until frame ' + m.fadeFrame + ', reaches ' + m.maxRadius + 'u, max coverage ' + Math.round(m.maxCoverage * 100) + '%.' : '',
@@ -1485,11 +1611,11 @@ async function askOnce(ask, started, ctl, awake) {
   if (lim.tools) {
     let n = 0;
     opt.tools = [{ name: 'preview_option',
-      description: 'Applies one option (the same JSON shape as an option in your answer) to the current effect and renders it. Returns: changes applied, suggestions ignored and why, custom-shader compile errors, the layer order, and for frames 0, 1/4, 1/2, 3/4: coverage, mean colour, and a 32x16 brightness map (" .:-=+*#%@" dark to bright; the frame is square, each character twice as tall as wide).',
+      description: 'Applies one option (the same JSON shape as an option in your answer) to the current effect and renders it. Returns: changes applied, suggestions ignored and why, custom-shader compile errors, the layer order, and for frames 0, 1/4, 1/2, 3/4: coverage, mean color, and a 32x16 brightness map (" .:-=+*#%@" dark to bright; the frame is square, each character twice as tall as wide).',
       inputSchema: { type: 'object', properties: { option: { type: 'object', description: 'One option: {label, patch, add, remove, move}' } }, required: ['option'] },
       execute: async input => { n++; $('askStatus').textContent = `Claude is trying its ideas in the page… (${n} preview${n > 1 ? 's' : ''})`; await new Promise(r => setTimeout(r, 0)); return previewReport(started, input && input.option); } },
     { name: 'look_closer',
-      description: 'Exact pixels of a small area of one frame (up to 16x16): hex colours ("......" where transparent) and a letter per pixel for the layer that draws it, with the letter legend. Coordinates are frame pixels from the top-left; reports give the frame size. Pass "option" to look at an option instead of the current effect.',
+      description: 'Exact pixels of a small area of one frame (up to 16x16): hex colors ("......" where transparent) and a letter per pixel for the layer that draws it, with the letter legend. Coordinates are frame pixels from the top-left; reports give the frame size. Pass "option" to look at an option instead of the current effect.',
       inputSchema: { type: 'object', properties: { frame: { type: 'integer' }, x: { type: 'integer' }, y: { type: 'integer' }, w: { type: 'integer', description: 'width, max 16' }, h: { type: 'integer', description: 'height, max 16' }, option: { type: 'object' } }, required: ['frame', 'x', 'y'] },
       execute: async input => { $('askStatus').textContent = 'Claude is looking closely at the pixels…'; await new Promise(r => setTimeout(r, 0)); return lookCloser(started, input || {}); } }];
     delete opt.cache;
@@ -1656,26 +1782,61 @@ async function sendRound(extra, saveFirst) {
 $('sendBtn').onclick = openSend;
 
 // ------------------------------------------------------- edits and saving
-function edited() { renderTabs(); rerender(); updateHeader(); scheduleDraft(); }
-// The working copy is saved as one "draft" item a couple of seconds after each edit, so
-// unsaved work survives a reload and Claude sees what you were doing even before you save.
-let draftTimer = 0;
-function scheduleDraft() { if (!S.db || !S.itemsLoaded) return; clearTimeout(draftTimer); draftTimer = setTimeout(saveDraft, 2000); }
-async function saveDraft() {
-  const d = changes(), had = S.draft && S.draft.changes && S.draft.changes.length;
-  if (!d.length && !had) return;
-  const doc = { kind: 'draft', author: 'you', baseVersion: S.baseVersion, effect: d.length ? clean(S.cur) : null, changes: d.slice(0, 200), t: now() };
-  try { await item('draft').set(doc); S.draft = doc; } catch (e) {}
+function edited() { trackUndo(); renderTabs(); rerender(); updateHeader(); scheduleDraft(); }
+// Undo: every committed edit (a slider let go, a color picked, an option applied, a version
+// restored) is one step; the last 60 are kept for this visit.
+const snapOf = () => JSON.stringify(clean(S.cur));
+function trackUndo() {
+  const s = snapOf();
+  if (S.snap !== undefined && s !== S.snap) { S.undo.push({ snap: S.snap, at: Date.now() }); if (S.undo.length > 60) S.undo.shift(); S.redo = []; }
+  S.snap = s;
 }
+function resetUndo() { S.undo = []; S.redo = []; S.snap = snapOf(); updateUndo(); }
+function stepTo(snap) { S.cur = FX.normalizeEffect(JSON.parse(snap)); S.snap = snapOf(); if (S.sel && !layerById(S.sel)) S.sel = null; }
+function undo(n = 1) {
+  let moved = 0;
+  while (n-- > 0 && S.undo.length) { const st = S.undo.pop(); S.redo.push({ snap: S.snap, at: st.at }); stepTo(st.snap); moved++; }
+  if (moved) edited();
+}
+function redo() { const st = S.redo.pop(); if (!st) return; S.undo.push({ snap: S.snap, at: st.at }); stepTo(st.snap); edited(); }
+function updateUndo() {
+  const u = $('undoBtn'), r = $('redoBtn'), last = S.undo[S.undo.length - 1], nxt = S.redo[S.redo.length - 1];
+  u.disabled = !last; r.disabled = !nxt;
+  u.title = last ? 'Undo: ' + describeStep(last.snap, S.snap) + ' (Ctrl+Z)' : 'Nothing to undo';
+  r.title = nxt ? 'Redo: ' + describeStep(S.snap, nxt.snap) + ' (Ctrl+Shift+Z)' : 'Nothing to redo';
+}
+$('undoBtn').onclick = () => undo();
+$('redoBtn').onclick = () => redo();
+// Autosave: the working copy is written as the "draft" item a moment after each edit, and when
+// the page is hidden or left, and it opens again as it was. Versions are named checkpoints on top.
+let draftTimer = 0, draftBusy = null, draftAgain = false;
+function scheduleDraft() { if (!S.db || !S.itemsLoaded || S.deleting) return; clearTimeout(draftTimer); S.saveState = 'pending'; draftTimer = setTimeout(saveDraft, 600); }
+function saveDraft() {
+  clearTimeout(draftTimer);
+  if (!S.db || !S.itemsLoaded || S.deleting) return Promise.resolve();
+  if (draftBusy) { draftAgain = true; return draftBusy; }
+  const d = changes(), had = S.draft && S.draft.changes && S.draft.changes.length;
+  const eff = d.length ? clean(S.cur) : null, key = JSON.stringify(eff) + ':' + S.baseVersion;
+  if ((!d.length && !had) || key === S.draftKey) { S.saveState = 'saved'; updateHeader(); return Promise.resolve(); }
+  const doc = { kind: 'draft', author: 'you', baseVersion: S.baseVersion, effect: eff, changes: d.slice(0, 200), t: now() };
+  S.saveState = 'saving';
+  draftBusy = item('draft').set(doc).then(() => { S.draft = doc; S.draftKey = key; S.saveState = 'saved'; }, () => { S.saveState = 'failed'; })
+    .then(() => { draftBusy = null; updateHeader(); if (draftAgain) { draftAgain = false; return saveDraft(); } });
+  return draftBusy;
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveDraft(); });
+window.addEventListener('pagehide', () => { saveDraft(); });
+window.addEventListener('beforeunload', e => { if (S.saveState === 'pending' || S.saveState === 'saving' || S.saveState === 'failed') { saveDraft(); e.preventDefault(); e.returnValue = ''; } });
 function updateHeader() {
   const n = changes().length;
   const pill = $('verPill'); pill.textContent = '';
   const m = S.baseMeta;
-  pill.append(h('span', { class: 'dot ' + (n ? 'warn' : m && m.savedBy === 'claude' ? 'claude' : 'ok') }),
-    h('span', { text: S.baseVersion ? `v${S.baseVersion} · ${m && m.savedBy === 'claude' ? 'Claude' : 'you'}` : 'Not saved yet' }));
-  if (n) pill.append(h('span', { class: 'mono', style: 'color:var(--warn)', text: `+${n}` }));
-  pill.title = S.baseVersion ? `Saved ${ago(m && m.savedAt)}${m && m.message ? ': ' + m.message : ''}` : '';
-  const sb = $('saveBtn'); sb.disabled = !n || !S.db; sb.textContent = n ? `Save v${S.baseVersion + 1}` : (S.baseVersion ? 'Saved' : 'Save');
+  const st = !S.db ? 'not saved: offline' : S.saveState === 'failed' ? 'autosave failed' : S.saveState === 'pending' || S.saveState === 'saving' ? 'saving…' : 'autosaved';
+  pill.append(h('span', { class: 'dot ' + (S.saveState === 'failed' || !S.db ? 'bad' : n ? 'warn' : m && m.savedBy === 'claude' ? 'claude' : 'ok') }),
+    h('span', { text: S.baseVersion ? `v${S.baseVersion}` : 'new' }));
+  if (n) pill.append(h('span', { class: 'mono', style: 'color:var(--warn)', text: `+${n}` }), h('span', { class: 'muted hide-sm', text: st }));
+  pill.title = (S.baseVersion ? `v${S.baseVersion} saved ${ago(m && m.savedAt)} by ${m && m.savedBy === 'claude' ? 'Claude' : 'you'}${m && m.message ? ': ' + m.message : ''}` : 'No saved version yet') + (n ? `. ${n} edit${n > 1 ? 's' : ''} on top, ${st}.` : '');
+  const sb = $('saveBtn'); sb.disabled = !n || !S.db; sb.textContent = n ? `Save as v${S.baseVersion + 1}` : 'Save version';
   $('modeSmooth').setAttribute('aria-pressed', String(S.cur.canvas.mode !== 'pixel'));
   $('modePixel').setAttribute('aria-pressed', String(S.cur.canvas.mode === 'pixel'));
   if (!S.effects.length) fillEffects();
@@ -1683,9 +1844,8 @@ function updateHeader() {
 }
 function fillSaveDrawer() {
   const d = changes(), ul = $('saveDiff'); ul.textContent = '';
-  $('saveTitle').textContent = `Save v${S.baseVersion + 1} · ${d.length} change${d.length === 1 ? '' : 's'}`;
-  for (const c of d.slice(0, 30)) ul.append(h('li', {}, c.path + ': ', h('span', { class: 'from', text: JSON.stringify(c.from) }), ' → ', h('span', { class: 'to', text: JSON.stringify(c.to) })));
-  if (d.length > 30) ul.append(h('li', { class: 'muted', text: `…and ${d.length - 30} more` }));
+  $('saveTitle').textContent = `Save as v${S.baseVersion + 1} · ${d.length} change${d.length === 1 ? '' : 's'}`;
+  ul.append(...changeItems(S.base, S.cur));
 }
 $('saveBtn').onclick = () => { const dr = $('saveDrawer'); $('sendDrawer').hidden = true; dr.hidden = !dr.hidden; if (!dr.hidden) { fillSaveDrawer(); $('saveMsg').focus(); } };
 $('saveCancel').onclick = () => { $('saveDrawer').hidden = true; };
@@ -1812,7 +1972,7 @@ $('playBtn').onclick = () => setPlaying(!S.playing);
 $('prevBtn').onclick = () => { setPlaying(false); setFrame(S.frame - 1); };
 $('nextBtn').onclick = () => { setPlaying(false); setFrame(S.frame + 1); };
 $('scrub').addEventListener('input', e => { setPlaying(false); setFrame(+e.target.value); });
-$('speed').onchange = e => { S.speed = +e.target.value; };
+$('speed').onchange = e => setSpeed(e.target.value);
 $('loopChk').onchange = e => { S.loop = e.target.checked; };
 $('zoom').value = S.zoom;
 $('zoom').onchange = e => { S.zoom = e.target.value; store.set('zoom', S.zoom); layoutStage(); };
@@ -1832,6 +1992,9 @@ if (window.visualViewport) {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { closeComposer(); closeOverlay(); return; }
   if (e.target.closest('input, textarea, select')) return;
+  const mod = e.ctrlKey || e.metaKey, k = (e.key || '').toLowerCase();
+  if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (mod && k === 'y') { e.preventDefault(); redo(); return; }
   if (e.key === ' ') { e.preventDefault(); setPlaying(!S.playing); }
   else if (e.key === 'ArrowLeft') { setPlaying(false); setFrame(S.frame - 1); }
   else if (e.key === 'ArrowRight') { setPlaying(false); setFrame(S.frame + 1); }
@@ -1849,10 +2012,11 @@ function fillEffects() {
 $('fxName').onchange = e => {
   const v = e.target.value;
   if (v === '__new') { e.target.value = EID; return newEffect(); }
-  if (v !== EID) { location.hash = v; location.reload(); }
+  if (v !== EID) { e.target.disabled = true; saveDraft().then(() => { location.hash = v; location.reload(); }); }
 };
 const BLANK = { canvas: { size: 128, pixelSize: 48, fps: 30, frames: 24, loop: false }, palette: { white: '#ffffff', hot: '#ffd35c', mid: '#e8431a', deep: '#0b3d5c' }, layers: [] };
 async function createEffect(name, effect, sources, message, ask) {
+  await saveDraft();
   let id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'effect';
   if (id === EID || S.effects.some(x => x.id === id)) id += '-' + Date.now().toString(36).slice(-4);
   const col = `effects/${id}/items`, at = now();
@@ -1910,12 +2074,14 @@ async function boot() {
   const loading = setTimeout(() => banner(h('span', { text: 'Still connecting to saved versions. Showing the starting point until they load.' })), 10000);
   let seenReply = store.get('reply.' + EID) || '';
   db.collection('effects').limit(500).onSnapshot(q => {
-    S.effects = q.docs.map(d => { const x = d.data(); return { id: d.id, name: x.name || (x.effect && x.effect.name) || d.id }; });
+    S.effects = q.docs.map(d => { const x = d.data(); if (d.id === EID) S.indexCreated = x.createdAt; return { id: d.id, name: x.name || (x.effect && x.effect.name) || d.id }; });
     fillEffects();
   }, () => {});
   db.collection(ITEMS).limit(1000).onSnapshot(q => {
     if (!q.metadata.fromCache) { clearTimeout(loading); if (!S.remotePending) banner(null); }
     const all = q.docs.map(d => Object.assign({ id: d.id }, d.data()));
+    S.allIds = all.map(i => i.id);
+    if (S.deleting) return;
     const tOf = i => String(i.t || i.savedAt || i.createdAt || '');
     // Claude's round replies: answers per note, and notes it resolved
     const replies = all.filter(i => i.kind === 'reply').sort((a, b) => tOf(a).localeCompare(tOf(b)));
@@ -1959,11 +2125,14 @@ async function boot() {
     }
     if (!q.metadata.fromCache && !S.itemsLoaded) {
       S.itemsLoaded = true;
+      resetUndo();
       const dr = S.draft;
-      if (dr && dr.effect && (dr.changes || []).length && dr.baseVersion === S.baseVersion && !changes().length) {
-        banner([h('strong', { text: 'Unsaved edits found' }), h('span', { class: 'muted', text: `${dr.changes.length} change${dr.changes.length > 1 ? 's' : ''} on v${dr.baseVersion}, ${ago(dr.t)}` }), h('div', { class: 'spacer' }),
-          h('button', { class: 'btn small primary', onclick: () => { S.cur = FX.normalizeEffect(dr.effect); edited(); banner(null); } }, 'Restore them'),
-          h('button', { class: 'btn small', onclick: () => { banner(null); S.cur = FX.normalizeEffect(S.base); saveDraft(); } }, 'Discard')]);
+      if (dr && dr.effect && (dr.changes || []).length && !changes().length) {
+        const take = () => { S.cur = FX.normalizeEffect(dr.effect); if (S.sel && !layerById(S.sel)) S.sel = null; S.draftKey = snapOf() + ':' + S.baseVersion; edited(); };
+        if (dr.baseVersion === S.baseVersion) take(); // your working copy, as you left it (undo goes back to the saved version)
+        else banner([h('strong', { text: `Your autosaved edits were made on v${dr.baseVersion}` }), h('span', { class: 'muted', text: `v${S.baseVersion} is newer${S.baseMeta && S.baseMeta.savedBy === 'claude' ? ' (Claude)' : ''}` }), h('div', { class: 'spacer' }),
+          h('button', { class: 'btn small primary', onclick: () => { take(); banner(null); } }, 'Keep working on my edits'),
+          h('button', { class: 'btn small', onclick: () => { banner(null); saveDraft(); } }, `Use v${S.baseVersion}`)]);
       }
       if (PENDING_ASK && S.sample) { $('askText').value = PENDING_ASK; PENDING_ASK = ''; try { history.replaceState(null, '', '#' + EID); } catch (e) {} setTimeout(runAsk, 50); }
     }

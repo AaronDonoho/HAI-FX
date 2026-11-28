@@ -7,8 +7,9 @@ specific: a layer, a parameter, a frame, a pixel, a version. No vague hints, no 
 
 ## The loop
 1. Claude makes or changes an effect and saves it as a new version in the Studio.
-2. The artist opens the Studio, tweaks sliders and colours, pins notes on frames, answers Choices,
-   and saves a version.
+2. The artist opens the Studio, tweaks sliders and colors, pins notes on frames, answers Choices.
+   Every edit is autosaved (the `draft` item) and the effect reopens as it was left; a saved
+   version is a named checkpoint on top of that.
 3. The artist presses **Send to Claude** in the Studio (or says so in chat). The button posts an
    artifact comment sent to Claude, which wakes the Claude session watching the Studio.
    Claude reads everything (below), restates what it understood, makes the next version,
@@ -51,7 +52,19 @@ the engines). It catches regressions that single-effect checks miss.
   Open a given effect with `#<effect-id>` (`#<id>?ask=<text>` runs that ask once it loads). **New**
   in the header: describe it (creates a blank effect and in-page Claude builds it), start blank, or
   pick a template. Layout is built for the narrow side panel: the
-  preview stays pinned while controls scroll.
+  preview stays pinned while controls scroll, and all six tabs (Edit, Colors, Choices, Notes,
+  Images, History) fit without scrolling sideways.
+  Artist-facing rules (from the artist): American spelling ("color"); no measurement UI (metrics,
+  checks and budgets are for Claude: Ask's prompt, rounds, tools); nothing is lost by navigating
+  (autosave) and deleting is the way out. Edit tab: a folded **Effect** panel (name, frames, frame
+  rate, resolution, loop/tile, seed, downloads, **Delete this effect** = every item plus the index
+  doc), then layers. Selecting a layer **highlights** its pixels on the stage (the effect is also
+  rendered without that layer; what differs on screen is the layer's part), and blends are named
+  for what they do: **glow** (`add`), **paint** (`normal`), **rework** (`replace`). **Undo/redo**
+  (header, Ctrl+Z / Ctrl+Shift+Z): every committed edit is a step, 60 kept per visit. **History**:
+  Now (edits on top of the version, discard), Recent edits (undo to any step), then every version
+  with a four-frame strip, "Go back to this" (undoable) and "Compare with now". Compare views have
+  play/pause, frame steps and speed.
 - **Studio database**: ONE collection per effect, `effects/<id>/items`, one document per item.
   Every item has `kind` and `t` (ISO time, updated on every write). Kinds:
   - `version` (doc `v0001`…): `{version, effect, savedBy, message, savedAt, changes}`. The
@@ -64,8 +77,9 @@ the engines). It catches regressions that single-effect checks miss.
     status: open|answered|withdrawn, pick: {key, comment, at}}`.
   - `ref` (doc `ref-…`): reference image `{assetId, caption, thumb}`; `thumb` is a 320 px JPEG
     data URL, so references never need separate reads.
-  - `draft` (doc `draft`): the artist's unsaved working copy `{baseVersion, effect, changes}`,
-    autosaved ~2 s after each edit; `round.mjs` shows it and plans can start from `"base": "draft"`.
+  - `draft` (doc `draft`): the artist's working copy `{baseVersion, effect, changes}`, autosaved
+    ~0.6 s after each edit and when the page is hidden or left, and opened automatically. It IS what
+    the artist sees: `round.mjs` shows it and plans should usually start from `"base": "draft"`.
   - `reply` (doc `r0001`…): Claude's round summary `{message, notes: {noteId: text}, resolve: [noteIds]}`.
     Notes are answered and resolved through replies (creation only: no version pins needed).
   (Older per-type collections from the first studio versions are no longer read.)
@@ -83,21 +97,21 @@ the engines). It catches regressions that single-effect checks miss.
   GPU layers that don't read below also have **Wrap: around a circle** (`wrap`, `wrapRadius`,
   `wrapWidth`, `wrapTurn`, `wrapSpin`): x runs clockwise from the top, y across the ring (radial
   waveforms, rings of lightning, vortices). **Custom shader** layers (`shader`: `code` = GLSL
-  `vec4 fx(vec2 uv)`, sliders `a-d` named by `names`, colours `colorA-C`) are how a new look gets made
+  `vec4 fx(vec2 uv)`, sliders `a-d` named by `names`, colors `colorA-C`) are how a new look gets made
   without a new type: Ask writes them, the Studio compiles them (`FXGPU.check`) and asks once more
   with the compiler's errors, and they export like any GPU layer. The catalog prints their rules.
   Verify one with `fx.mjs runtime` before shipping: Godot is stricter than WebGL.
-  **Palette cycle** (`cycle`) flows colours through a ramp of palette slots (`c0..c15`, first `count`):
-  from a sprite drawn in ramp colours (others stay as drawn), from a still of the layers below frozen
+  **Palette cycle** (`cycle`) flows colors through a ramp of palette slots (`c0..c15`, first `count`):
+  from a sprite drawn in ramp colors (others stay as drawn), from a still of the layers below frozen
   at `freezeFrame` (brightness picks the ramp position; those layers are replaced and export as ONE
   image), or from bands, waves, rings or noise. `speed` snaps so loops close, `smooth` 0 = hard pixel
-  steps. The Studio has a ramp strip and "Build ramp" (two colours, optional "and back").
+  steps. The Studio has a ramp strip and "Build ramp" (two colors, optional "and back").
   Every layer also has an **Area** (`areaTop/Bottom/Left/Right`, `areaSoft`, in u): sky above a
-  waterline, a bar, a window. `gradient` (linear/radial, three colours, opacity ramp) makes skies, depth
-  and vignettes. A colour param naming a missing palette entry gets a default entry (never magenta).
+  waterline, a bar, a window. `gradient` (linear/radial, three colors, opacity ramp) makes skies, depth
+  and vignettes. A color param naming a missing palette entry gets a default entry (never magenta).
   Canvas flags `loop` and `tile` make GPU layers loop and tile exactly; `summary.loopJump` and
   `summary.tileSeam` measure it (≈1 is seamless). New layer types: add to `fxgpu.js` TYPES (params +
-  `vec4 fx(vec2 uv)` returning premultiplied colour), then `node tools/templates.mjs`.
+  `vec4 fx(vec2 uv)` returning premultiplied color), then `node tools/templates.mjs`.
 - **Runtime export**: `core/fxexport.js` (shared by the Studio's "Download for Godot + Defold" and
   `node tools/fx.mjs runtime`). GPU layers become live shaders (Godot `.gdshader` on Sprite2D, Defold
   `.fp` + `.material` on sprites), CPU layers baked sheets, one script drives time for all.
@@ -196,3 +210,4 @@ A seam drawn by a sprite at a fixed place is in the sprite's pixels: fix the spr
 edge), overdraw, stray pixels (pixel mode). Summary: peak frame, fade frame, max radius, max
 coverage, max overdraw. `effect.checks` turn these into pass/fail tests shown in the Studio.
 Turn the artist's notes into checks where they're measurable ("dies too fast" -> fadeFrame >= N).
+The Studio no longer shows measurements or checks; they feed Ask's prompt and rounds.

@@ -18,7 +18,7 @@
 //   "base": "current" | <version number>,
 //   "frames": [1,3,5,8,11,14,18,22],                     // frames shown in the review
 //   "targets": [{"metric":"fadeFrame","layer":"smoke","op":">=","value":20,"weight":1}],
-//   "match": {"refs": "all" | ["<refItemId>"], "weight": 1, "aspects": {"colour":1,"volume":1,"shape":1,"debris":1}},
+//   "match": {"refs": "all" | ["<refItemId>"], "weight": 1, "aspects": {"color":1,"volume":1,"shape":1,"debris":1}},
 //   "candidates": [
 //     {"key":"A","label":"Current"},
 //     {"key":"B","label":"…","patch":{"fire.heat":1.4,"palette.hot":"#ffd040"}},
@@ -158,7 +158,7 @@ async function shoot(html, file) {
   await p.screenshot({ path: file, fullPage: true });
   await p.close();
 }
-const fmtMatch = m => (m ? `match ${m.overall} @f${m.frame} (col ${m.colour} vol ${m.volume} shape ${m.shape} deb ${m.debris})` : '');
+const fmtMatch = m => (m ? `match ${m.overall} @f${m.frame} (col ${m.color} vol ${m.volume} shape ${m.shape} deb ${m.debris})` : '');
 const fmtSum = s => `peak f${s.peakFrame} start f${s.startFrame} fade f${s.fadeFrame} r${s.maxRadius} cov ${Math.round(s.maxCoverage * 100)}%`;
 function framesFor(e, plan) {
   if (plan && plan.frames) return plan.frames;
@@ -287,7 +287,7 @@ async function search(base, sp, ctx, rnd, keep) {
   for (const el of elite) for (let i = 0; i < Math.max(4, Math.round(N / 12)); i++) local.push(sampleVary(base, sp.vary, rnd, el.pt, 0.08));
   res = await E.map('evaluate', local.map(pt => FX.applyPatch(base, pt)), ctx);
   scored = scored.concat(local.map((pt, i) => ({ pt, r: res[i], s: res[i].score + change(pt) }))).sort((a, b) => a.s - b.s);
-  // diverse picks: greedy, each at least 0.15 apart in normalised parameter space
+  // diverse picks: greedy, each at least 0.15 apart in normalized parameter space
   const out = [];
   for (const c of scored) { if (out.length >= keep) break; if (out.every(o => patchDist(o.pt, c.pt, sp.vary) > 0.15)) out.push(c); }
   return { picks: out, evaluated: scored.length };

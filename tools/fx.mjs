@@ -235,7 +235,7 @@ on every pass (same frame) to replay in sync.${pixel ? '\nPixel mode: set graphi
 function verifyGodot(e, outDir, work) {
   ensureEngines();
   const id = e.id || 'effect', S = e.canvas.mode === 'pixel' ? e.canvas.pixelSize : e.canvas.size;
-  const V = Math.max(S, 128); // Godot enforces a minimum window size; render larger and crop the centre.
+  const V = Math.max(S, 128); // Godot enforces a minimum window size; render larger and crop the center.
   fs.rmSync(work, { recursive: true, force: true });
   fs.mkdirSync(path.join(work, 'fx', id), { recursive: true });
   for (const f of fs.readdirSync(path.join(outDir, 'godot'))) fs.copyFileSync(path.join(outDir, 'godot', f), path.join(work, 'fx', id, f));
@@ -349,7 +349,7 @@ embedded_instances {
   return cap;
 }
 
-// Crop every capture to the centred S x S region the effect occupies.
+// Crop every capture to the centered S x S region the effect occupies.
 function cropCaptures(dir, S) {
   for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.png'))) {
     const im = readPng(path.join(dir, f));

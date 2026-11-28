@@ -8,7 +8,7 @@
  *
  * Conventions
  *   - Time is in frames at effect.canvas.fps. Physics converts to seconds.
- *   - Distances are in "units": 1 unit = half the canvas width (centre to edge).
+ *   - Distances are in "units": 1 unit = half the canvas width (center to edge).
  *   - Screen y points down. gravity > 0 pulls down; directionDeg 90 points up.
  *   - Layer buffers are premultiplied RGBA in 0..1 (sRGB, like Godot 2D and Defold).
  */
@@ -218,7 +218,7 @@
     },
     fire: {
       label: 'Fire',
-      blurb: 'Billowing fire plumes coloured by heat: white-hot centres cooling to red edges.',
+      blurb: 'Billowing fire plumes colored by heat: white-hot centers cooling to red edges.',
       blend: 'normal',
       params: [
         P('start', 'Start', 'frame', 0, { min: 0, max: 60, group: TIMING }),
@@ -270,7 +270,7 @@
       for (const p of T.params) params[p.key] = l.params && l.params[p.key] !== undefined ? l.params[p.key] : p.def;
       return { id: l.id, type: l.type, label: l.label || T.label, blend: l.blend || T.blend, enabled: l.enabled !== false, params };
     });
-    // A colour param naming a palette entry that doesn't exist gets one (editable in Colours), never magenta.
+    // A color param naming a palette entry that doesn't exist gets one (editable in Colors), never magenta.
     for (const l of e.layers) {
       const T = TYPES[l.type]; if (!T) continue;
       for (const p of T.params) {
@@ -489,8 +489,8 @@
     const k = (t - pos[i]) / (pos[i + 1] - pos[i]), a = stops[i], b = stops[i + 1];
     return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
   }
-  // Fire: plumes of noisy density coloured by a heat ramp. With connect > 0 every plume also
-  // feeds one shared density + heat field, coloured once, so plumes fuse into a single mass
+  // Fire: plumes of noisy density colored by a heat ramp. With connect > 0 every plume also
+  // feeds one shared density + heat field, colored once, so plumes fuse into a single mass
   // with one outer edge instead of reading as overlapping balls. connect blends the two.
   RENDER.fire = function (effect, layer, p, ctx, buf) {
     const list = spawnList(effect, layer, p, ctx);
@@ -611,7 +611,7 @@
     return hit;
   }
 
-  // Flatten layers in order. With bg ([r,g,b]) the result is opaque over that colour;
+  // Flatten layers in order. With bg ([r,g,b]) the result is opaque over that color;
   // without bg, a premultiplied transparent result (additive light counts toward alpha).
   function flatten(size, layers, bg) {
     const N = size * size, out = new Float32Array(N * 4);
@@ -673,7 +673,7 @@
   }
 
   // ------------------------------------------------------ public render API
-  // Final image of one frame as straight-alpha 0..255 RGBA, optionally over a bg colour.
+  // Final image of one frame as straight-alpha 0..255 RGBA, optionally over a bg color.
   function renderFrame(effectIn, frame, opts) {
     const effect = normalizeEffect(effectIn); effect.__norm = true;
     opts = opts || {};
@@ -764,7 +764,7 @@
   }
 
   // ---------------------------------------------------------- attribution
-  // Which layers produced the light/colour at pixel (x, y)? Shares sum to 1.
+  // Which layers produced the light/color at pixel (x, y)? Shares sum to 1.
   function attribute(layers, size, x, y) {
     const i = (Math.floor(y) * size + Math.floor(x)) * 4;
     const hits = layers.map(L => {
@@ -778,7 +778,7 @@
 
   // -------------------------------------------------------------- metrics
   // Per frame, for the whole effect and for each layer on its own:
-  //   energy (brightness, normalised to a 128x128 frame), coverage, 90% radius (units),
+  //   energy (brightness, normalized to a 128x128 frame), coverage, 90% radius (units),
   // plus overdraw and stray pixels for the whole effect. Summaries give peak/start/fade frames.
   // opts.keepFrames returns the final RGBA frames (over black) for image matching.
   function seriesSummary(energy, radius, coverage) {
@@ -878,7 +878,7 @@
       summary.loopJump = +(mad(keep[keep.length - 1], keep[0]) / Math.max(0.05, typical)).toFixed(2);
     }
     if (effect.canvas.tile && keep.length) {
-      // difference across the wrap edges relative to neighbouring columns/rows inside (1 = seamless)
+      // difference across the wrap edges relative to neighboring columns/rows inside (1 = seamless)
       const d = keep[0], S = size, px = (x, y) => (y * S + x) * 4;
       const edge = (horiz) => { let e = 0, inner = 0; for (let k = 0; k < S; k++) for (let c = 0; c < 3; c++) {
         if (horiz) { e += Math.abs(d[px(S - 1, k) + c] - d[px(0, k) + c]); inner += Math.abs(d[px(S / 2, k) + c] - d[px(S / 2 - 1, k) + c]); }
@@ -1012,12 +1012,12 @@
     const l1 = (x, y) => x.reduce((s, v, i) => s + Math.abs(v - y[i]), 0);
     const rampD = a.ramp.reduce((s, c, i) => s + l1(c, b.ramp[i]) * (a.bands[i] + b.bands[i]) / 2, 0);
     const aspects = {
-      colour: sim(l1(a.bands, b.bands) + rampD * 2, 1.0),
+      color: sim(l1(a.bands, b.bands) + rampD * 2, 1.0),
       volume: sim(Math.abs(a.fill - b.fill) * 2 + l1(a.radial, b.radial) / 3, 0.8),
       shape: sim(Math.abs(a.lobes - b.lobes) * 3 + Math.abs(a.rough - b.rough) / 4, 0.6),
       debris: sim(Math.abs(a.speckle - b.speckle) * 6 + Math.abs(a.outer - b.outer) * 3, 0.3),
     };
-    const W = Object.assign({ colour: 1, volume: 1, shape: 1, debris: 1 }, weights || {});
+    const W = Object.assign({ color: 1, volume: 1, shape: 1, debris: 1 }, weights || {});
     let s = 0, n = 0;
     for (const k of Object.keys(aspects)) { aspects[k] = +aspects[k].toFixed(3); s += aspects[k] * W[k]; n += W[k]; }
     return Object.assign(aspects, { overall: +(s / n).toFixed(3) });
@@ -1068,7 +1068,7 @@
           out.push({ dir, at: k, jump: +d[k].toFixed(3), typical: +typical.toFixed(3), ratio: +ratio.toFixed(1), from: span[k][0], to: span[k][1], frames: F });
       }
     }
-    // neighbouring hits are one line: keep the strongest of each run
+    // neighboring hits are one line: keep the strongest of each run
     const keep = [];
     for (const x of out.sort((p, q) => q.ratio - p.ratio)) if (!keep.some(y => y.dir === x.dir && Math.abs(y.at - x.at) <= 1)) keep.push(x);
     // four or more parallel lines are a pattern (streaks, bands), probably intended; a lone line is a seam
@@ -1092,7 +1092,7 @@
         if (p.type === 'text') return `${p.key}=text`;
         return `${p.key}=${p.def}[${p.min}..${p.max}${p.unit ? ' ' + p.unit : ''}]`;
       });
-      if (ramp.length) ps.push(`${ramp[0].key}..${ramp[ramp.length - 1].key}=@${ramp[0].def}… (ramp colours in order)`);
+      if (ramp.length) ps.push(`${ramp[0].key}..${ramp[ramp.length - 1].key}=@${ramp[0].def}… (ramp colors in order)`);
       lines.push(`${name} (${T.engine === 'gpu' ? 'gpu' : 'cpu'}, ${T.blend}${T.readsBelow ? ', reads below' : ''}): ${ps.join(' ')}`);
     }
     if (Object.values(TYPES).some(T => T.params.some(p => p.key === 'wrap')) && !only) lines.push('gpu layers that do not read below also have wrap=0{0:Off|1:Around a circle} wrapRadius=0.55[0..1.5 u] wrapWidth=0.4[0.05..1.5 u] wrapTurn=0[-180..180 °] wrapSpin=0[-4..4 turns]: bends the layer around a ring (left-right runs clockwise from the top, top-bottom runs outside-in); e.g. a radial waveform, a ring of lightning, a vortex of clouds');

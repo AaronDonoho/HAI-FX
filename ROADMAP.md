@@ -19,7 +19,7 @@
 | Ripples, shockwave distortion, heat haze | displacement of whatever is behind | runtime shader (needs the scene), or baked on a given sprite |
 | Reflections | mirrored, rippled, faded copy of a sprite or scene | runtime shader, or baked from an input sprite |
 | Clouds, fog, smoke banks | volumetric noise, self-shadowing, wind drift | tileable loop or runtime shader |
-| Lighting and shading by path tracing | height/normal maps from sprites; 2D global illumination (soft shadows, bounce light, colour bleeding from emissive layers) | baked into sprites or lightmaps (offline, GPU) |
+| Lighting and shading by path tracing | height/normal maps from sprites; 2D global illumination (soft shadows, bounce light, color bleeding from emissive layers) | baked into sprites or lightmaps (offline, GPU) |
 | Borders along areas of contrast | edge detection on an input sprite, then stroke, glow or ink lines | baked, or runtime outline shader |
 | Waveforms | audio-style, sine stacks, heartbeat/ECG, oscilloscope traces with glow and trails | flipbook or runtime shader |
 | Aged materials | weathering driven by edges and exposure: rust, grime in crevices, chips, cracks, moss, fading | baked onto input sprites or tileable materials |
@@ -62,7 +62,7 @@ parameters, metrics and checks.
   animated sprite sheets as inputs; normal-map layer; generic export (TexturePacker/Aseprite JSON);
   GIF and WebM previews; bake-size and shader-cost budgets; side-by-side version comparison.
 - Done: Area on every layer, gradient, circle wrap, custom shader layers written by in-page Claude,
-  palette cycling (sprite colours, frozen layers below, generated patterns; one still + ramp at runtime).
+  palette cycling (sprite colors, frozen layers below, generated patterns; one still + ramp at runtime).
 - Next candidates: Defold render-target support so below-reading layers run live there too; normal-map
   and light-map export for engine lighting; more mechanisms (chains, belts, linkages).
 
