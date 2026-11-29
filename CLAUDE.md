@@ -12,16 +12,17 @@ specific: a layer, a parameter, a frame, a pixel, a version. No vague hints, no 
    version is a named checkpoint on top of that.
 3. The artist hands work to a round (or says so in chat): **Have Claude build it properly** under any
    Ask's options (sends the ask, what the in-page Claude tried and the artist's note), or **Send to
-   Claude** in the line under the Ask box that appears when notes or answered Choices are waiting. Both
-   post an artifact comment sent to Claude, which wakes the Claude session watching the Studio. There is
-   one entry point (the Ask box): the artist never picks between Ask and a round up front.
-   Claude reads everything (below), restates what it understood, makes the next version,
-   replies on each note, posts Choices where unsure, and replies in the comment thread
-   (ArtifactComments `reply`, then `resolve`).
+   Claude** in the line under the Ask box that appears when notes or answered Choices are waiting. With
+   the Studio served by `node tools/serve.mjs`, both start a round with the Claude Code CLI in the repo
+   (`claude -p`, log in `<data>/rounds/`); in the browser-only tier the artist tells Claude in chat.
+   There is one entry point (the Ask box): the artist never picks between Ask and a round up front.
+   Claude reads everything (below), restates what it understood, makes the next version, replies on
+   each note (a `reply` item) and posts Choices where unsure.
 4. When a version is approved: export, verify in both engines, commit.
 
 Quick changes don't need a round: the Studio's **Ask Claude** box calls Claude from the page
-(`sample` capability, on the artist's usage, most capable tier), gets three options, and shows them
+(`claude-opus-5-5`, adaptive thinking, effort `medium`, `high` for "build it properly"; through the
+local server's credentials, or the API key the artist puts in Settings), gets three options, and shows them
 in Compare with what each changed. It works like a small round: it sees a contact sheet of the
 effect (and the side reference), and its `preview_option` tool applies an option exactly as the page
 will, renders it, and returns what changed, what was ignored and why, shader compile errors and
@@ -43,18 +44,32 @@ keeps running while the artist works on other effects. The Ask box lists this ef
 now"); the header counts jobs elsewhere and the gallery marks those effects "working…"; a finished job on
 another effect toasts "Options ready for …" and waits in that effect's choice bar.
 **Your own agent**: the picker next to Ask chooses Claude or the artist's own harness and model, reached
-through an MCP server (`host:hai-fx-agent` in the Claude desktop app, or a claude.ai connector named
-`HAI-FX Agent`) speaking the step protocol in `agent/PROTOCOL.md` (start / continue / poll / cancel; the
+over HTTP MCP at the address set in Settings (`node agent/hai-fx-agent.mjs --http 8787`, with
+`HAI_FX_TOKEN`), speaking the step protocol in `agent/PROTOCOL.md` (start / continue / poll / cancel; the
 page runs `preview_option`, `look_closer` and `see_option`, which returns the rendered image). With the
 agent picked, "Build it properly" is a careful pass by that agent (`mode: 'build'` on the ask item) instead
 of a round. `agent/hai-fx-agent.mjs` is a dependency-free adapter for any OpenAI-compatible API or for the
 artist's own harness over HTTP or a command (`agent/README.md`). Ask items record `agent` (who answered). If Ask keeps answering "cannot", that is a gap
 in the layer types or ops: fix the gap, not the wording.
 
-If this session is gone, start a new one on the **HAI-FX** cloud environment (its setup script
-installs Godot, Defold's bob.jar, Java 25 and the tool dependencies before Claude starts), read this
-file, and re-arm the watch with ArtifactComments `watch` on the Studio URL. Outside that environment,
-`tools/fx.mjs` installs the engines into `.tools/` by itself the first time it needs them.
+## Where the Studio runs and where data lives (two tiers; claude.ai is no longer a storage location)
+- **Local** (`node tools/serve.mjs [--data <folder>] [--port 4790]`): the Studio on http://127.0.0.1:4790/,
+  every document a JSON file in the data folder (default `data/`, gitignored; `--data` can point into a
+  game project). Tools and Claude Code read and write those files and open pages update live (file
+  watcher + Server-Sent Events). Ask uses the server's Claude credentials (`ANTHROPIC_API_KEY` or
+  `ant auth login`; else the page's own key); Send to Claude starts `claude -p` here. Listens on
+  127.0.0.1 only, with Host/Origin checks.
+- **Browser** (`node tools/site.mjs` builds `build/site/` for any static host): documents live in the
+  visitor's IndexedDB (tabs stay in sync), Ask uses an API key kept in that browser (the SDK loads from
+  cdn.jsdelivr.net, pinned), the page asks for persistent storage and is installable (manifest +
+  service worker), and **Settings → Download a backup** / **Restore** move everything as a zip in the
+  data-folder layout (`hai-fx-data/...`), which also unzips straight into a local data folder. A gentle
+  reminder offers a backup once a week.
+- `studio/runtime.js` is the switch: `HAIFX.use('db' | 'assets' | 'downloads' | 'comments' | 'sample' |
+  'mcp')` gives the page the same small API in both tiers. `HAIFX.studio` exposes the page's state for tests.
+- Cloud sessions: the **HAI-FX** cloud environment's setup script installs Godot, Defold's bob.jar, Java 25
+  and the tool dependencies. Elsewhere `tools/fx.mjs` installs the engines into `.tools/` by itself the
+  first time it needs them; the tools' headless Chromium comes from Playwright.
 
 Before authoring or changing effects, `node tools/fx.mjs catalog` prints every layer type and
 parameter (defaults, ranges, units) in ~6 KB. After changing the renderer or exporter, run
@@ -62,13 +77,11 @@ parameter (defaults, ranges, units) in ~6 KB. After changing the renderer or exp
 the engines). It catches regressions that single-effect checks miss.
 
 ## Where things live
-- **Studio** (the shared editor): https://claude.ai/artifact/WjGgnbNxE3E2dxoAgT7C7i
-  Source: `studio/index.html`. Published with files `fxcore.js`, `fxgpu.js`, `fxexport.js` (from
-  `core/`) and `templates.json` (from `studio/`). The artifact's security policy blocks `fetch()` of
-  `data:` URLs: decode images through `<img>` (sprites were invisible in the Studio until v8).
-  Capabilities: `db`, `assets`, `downloads`, `comments` (Send to Claude), `sample` with images (Ask
-  Claude), `mcp` (the artist's own agent: servers `host:hai-fx-agent` and `HAI-FX Agent`, tool `fx_agent`).
-  A publish that changes capabilities must restate all of them.
+- **Studio** (the shared editor): `studio/index.html` + `studio/runtime.js`, served with `fxcore.js`,
+  `fxgpu.js`, `fxexport.js` (from `core/`), `templates.json`, `manifest.webmanifest`, `sw.js` and
+  `icon.svg` (`tools/serve.mjs` maps them; `tools/site.mjs` copies them). Decode images through `<img>`,
+  never `fetch()` of `data:` URLs (strict content policies block it). The old claude.ai artifact
+  (WjGgnbNxE3E2dxoAgT7C7i) is retired; its data was exported to a backup zip on 2026-11-29.
   Open a given effect with `#<effect-id>` (`#<id>?ask=<text>` runs that ask once it loads). The
   **Gallery** (header button with the effect's name; opens by itself with no `#id`) is ONE list of
   effects as animated thumbnails: a **New effect** card (describe it: in-page Claude builds it; or
@@ -104,7 +117,9 @@ the engines). It catches regressions that single-effect checks miss.
   Now (edits on top of the version, discard), Recent edits (undo to any step), then every version
   with a four-frame strip, "Go back to this" (undoable) and "Compare with now". Compare views have
   play/pause, frame steps and speed.
-- **Studio database**: ONE collection per effect, `effects/<id>/items`, one document per item.
+- **Studio database**: ONE collection per effect, `effects/<id>/items`, one document per item; on disk
+  `<data>/effects/<id>/items/<doc>.json` (index docs `<data>/effects/<id>.json`, groups
+  `<data>/groups/<gid>.json`, images `<data>/assets/<assetId>.<ext>`).
   Every item has `kind` and `t` (ISO time, updated on every write). Kinds:
   - `version` (doc `v0001`…): `{version, effect, savedBy, message, savedAt, changes}`. The
     newest is current. Versions are only ever created, never overwritten.
@@ -174,24 +189,23 @@ the engines). It catches regressions that single-effect checks miss.
   export ships: baked CPU passes plus frozen stills) and `summary.shaderCost` (rough lookups per pixel
   for live shaders; each GPU type has a `cost(params)`; layers frozen into a cycle cost nothing).
 
-## A round in ~6 tool calls
-1. **Read everything**: ArtifactData `query`, collection `effects/<id>/items`, `limit` 1000,
-   `out_dir` `build/dump`.
-2. **Inspect**: `node tools/round.mjs inspect build/dump` prints a digest (what changed since
+## A round in ~5 tool calls
+1. **Find the data**: the local Studio's data folder (`data/` unless `serve.mjs --data` or `HAI_FX_DATA`
+   says otherwise), or an unpacked Backup zip (`hai-fx-data/`) the artist sent.
+2. **Inspect**: `node tools/round.mjs inspect data --effect <id>` prints a digest (what changed since
    Claude's last round, picks, asks, every open note with its layer hits, per-layer metrics,
    reference match) and writes `build/round/inspect.png`: frames, before/after, each layer alone,
    each note on the exact frame the artist saw with its pin, references, curves.
 3. **Look**: Read `build/round/inspect.png` (one image).
-4. **Run a plan**: `node tools/round.mjs run build/dump - <<'EOF' {plan} EOF`. One plan can
+4. **Run a plan**: `node tools/round.mjs run data - --effect <id> <<'EOF' {plan} EOF`. One plan can
    hold hand-made candidates (patches, added/removed layers) and searches (hundreds of
    variants on worker threads, scored against targets from notes and the reference match),
    render `build/round/run.png`, verify a candidate in both engines, mirror the new version to
-   `fx/<id>/effect.json`, and write the database documents. Plan format: top of `tools/round.mjs`.
-   Read `run.png`; repeat this step only if the result is wrong.
-5. **Write**: one ArtifactData `batch` with the `WRITES` array the run printed (version,
-   proposal, reply; all are creations).
-6. **Close**: commit and push; if the round came from Send to Claude, reply in the comment
-   thread (ArtifactComments) and resolve it.
+   `fx/<id>/effect.json`, and write the documents (version, proposal, reply: all creations) straight
+   into a live data folder (it has a `.hai-fx-data` marker; the open Studio shows them at once), else
+   to `build/round/writes/` (zip them back in the backup layout for a browser-tier artist).
+   Plan format: top of `tools/round.mjs`. Read `run.png`; repeat this step only if the result is wrong.
+5. **Close**: commit and push an approved version (mirrored to `fx/`); the reply item is the answer.
 
 Notes become `targets` (e.g. "smoke dies too fast" → `{"layer":"smoke","metric":"fadeFrame",
 "op":">=","value":20}`); a reference becomes `match`. Without references, targets plus a small
@@ -212,6 +226,8 @@ node tools/fx.mjs runtime fx/water/effect.json [--engines godot,defold] [--verif
 node tools/fx.mjs catalog        # every layer type + params, compact
 node tools/check.mjs [--fast]     # self-check: templates + all GPU layers live in Godot and Defold
 node tools/templates.mjs [--only water,gears]   # rebuild studio/templates.json + one review image of all templates
+node tools/serve.mjs [--data data] [--port 4790]  # the Studio locally, data as files (Ask + rounds from here)
+node tools/site.mjs [--out build/site]            # the Studio as a static site (data in each browser)
 bash tools/setup.sh        # installs Godot, Defold's bob.jar, Java 25 and libs in a fresh container
 ```
 `render` writes per-blend-pass sprite sheets, atlas JSON, metrics, a review sheet, and

@@ -6,11 +6,8 @@ it step by step. The page's tools (`preview_option`, `look_closer`, `see_option`
 effect as the artist sees it, so your agent gets the same powers Claude has without access to the
 database or the renderer.
 
-The Studio looks for the server in this order:
-
-1. `host:hai-fx-agent`: a local MCP server named `hai-fx-agent` in the Claude desktop app (the page must
-   be open there).
-2. `HAI-FX Agent`: a claude.ai connector with exactly that name (works in any Claude app).
+The Studio calls the server over HTTP (JSON-RPC `tools/call`) at the address set in its Settings, e.g.
+`http://127.0.0.1:8787/mcp/<token>` from `node agent/hai-fx-agent.mjs --http 8787` (see README.md).
 
 ## The tool
 

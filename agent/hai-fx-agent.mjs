@@ -2,8 +2,8 @@
 // HAI-FX agent adapter: an MCP server with one tool, fx_agent, that lets the HAI-FX Studio's Ask box be
 // answered by your own harness and model (protocol: agent/PROTOCOL.md). No dependencies; Node 18+.
 //
-//   stdio (Claude desktop app, local server "hai-fx-agent"):  node agent/hai-fx-agent.mjs
-//   HTTP  (claude.ai connector "HAI-FX Agent"):               node agent/hai-fx-agent.mjs --http 8787
+//   HTTP  (the Studio, Settings → Your own agent):   node agent/hai-fx-agent.mjs --http 8787   → http://127.0.0.1:8787/mcp[/<token>]
+//   stdio (any MCP client):                          node agent/hai-fx-agent.mjs
 //
 // Backend, from the environment:
 //   HAI_FX_BASE_URL + HAI_FX_MODEL [+ HAI_FX_API_KEY]   an OpenAI-compatible chat API (…/v1)
@@ -134,6 +134,9 @@ if (port) {
   http.createServer(async (req, res) => {
     const path = req.url.split('?')[0].replace(/\/+$/, '');
     if (path !== (CFG.token ? '/mcp/' + CFG.token : '/mcp')) { res.writeHead(404).end(); return; }
+    // the Studio calls this from the browser (local or hosted); the token in the path is the guard
+    if (req.headers.origin) res.setHeader('access-control-allow-origin', req.headers.origin), res.setHeader('vary', 'origin');
+    if (req.method === 'OPTIONS') { res.writeHead(204, { 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type, accept, mcp-session-id, mcp-protocol-version', 'access-control-max-age': '600' }).end(); return; }
     if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST' }).end(); return; }
     let body = '';
     for await (const c of req) body += c;

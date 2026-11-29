@@ -4,14 +4,16 @@
 //   node tools/round.mjs inspect <dump> [--effect explosion]
 //   node tools/round.mjs run     <dump> <plan.json | -> [--effect explosion]     (plan on stdin with -)
 //
-// <dump> is an ArtifactData out_dir holding <dump>/effects/<id>/items/<docId>.json: the whole
-// effect (versions, notes, asks, proposals, refs with thumbnails, replies) from ONE query.
+// <dump> is the Studio's data folder (tools/serve.mjs: ./data by default) or an unpacked Backup zip,
+// holding <dump>/effects/<id>/items/<docId>.json: the whole effect (versions, notes, asks,
+// proposals, refs with thumbnails, replies).
 //
 // inspect: prints a compact digest of everything new since Claude's last round and writes ONE
 //          review image (build/round/inspect.png): current frames, before/after, each layer
 //          alone, every open note on its exact frame with its pin, references and match scores.
 // run:     executes a plan (below), writes ONE review image (build/round/run.png), prints a
-//          table, and writes the database documents for one ArtifactData batch.
+//          table, and writes the new documents: straight into a live data folder (it has a
+//          .hai-fx-data marker), else to build/round/writes/ listed on a WRITES line.
 //
 // Plan (all keys optional except candidates):
 // {
@@ -69,7 +71,7 @@ const tOf = it => it.t || it.savedAt || it.createdAt || '';
 const byClaude = it => it.author === 'claude' || it.savedBy === 'claude';
 function loadState(dump, eid) {
   const dir = path.join(dump, 'effects', eid, 'items');
-  if (!fs.existsSync(dir)) throw new Error(`No items at ${dir}. Dump with ArtifactData query collection "effects/${eid}/items" out_dir ${dump}`);
+  if (!fs.existsSync(dir)) throw new Error(`No items at ${dir}. Point it at the Studio's data folder (tools/serve.mjs --data) or an unpacked Backup.`);
   const items = fs.readdirSync(dir).filter(f => f.endsWith('.json')).map(f => Object.assign(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')), { id: f.slice(0, -5) }));
   const of = k => items.filter(i => i.kind === k);
   const versions = of('version').sort((a, b) => a.version - b.version);
@@ -83,7 +85,7 @@ function loadState(dump, eid) {
   const replied = {}, resolved = new Set();
   for (const r of replies) { Object.assign(replied, r.notes || {}); (r.resolve || []).forEach(id => resolved.add(id)); }
   return {
-    eid, items, versions, current, draft,
+    eid, dump, items, versions, current, draft,
     lastClaudeVersion: [...versions].reverse().find(byClaude),
     notes: of('note').sort((a, b) => tOf(a).localeCompare(tOf(b))),
     asks: of('ask'), proposals: of('proposal'), refs: of('ref'), replies, replied, resolved, isNew, lastClaudeT,
@@ -377,7 +379,13 @@ async function run(st, refs, plan) {
   const writes = [], now = new Date().toISOString(), W = plan.write || {};
   const outDir = path.join(OUT, 'writes');
   fs.rmSync(outDir, { recursive: true, force: true }); fs.mkdirSync(outDir, { recursive: true });
-  const put = (id, data) => { const f = path.join(outDir, id + '.json'); fs.writeFileSync(f, JSON.stringify(data)); writes.push({ op: 'set', collection: `effects/${st.eid}/items`, doc_id: id, file_path: f }); };
+  // a live data folder (tools/serve.mjs marks it) takes the documents directly; the open Studio sees them at once
+  const live = fs.existsSync(path.join(st.dump, '.hai-fx-data')), liveDir = path.join(st.dump, 'effects', st.eid, 'items');
+  const put = (id, data) => {
+    const f = path.join(outDir, id + '.json'); fs.writeFileSync(f, JSON.stringify(data));
+    if (live) { const tmp = path.join(liveDir, '.' + id + '.tmp'); fs.writeFileSync(tmp, JSON.stringify(data)); fs.renameSync(tmp, path.join(liveDir, id + '.json')); }
+    writes.push({ op: 'set', collection: `effects/${st.eid}/items`, doc_id: id, file_path: f });
+  };
   const clean = e => { const c = JSON.parse(JSON.stringify(e)); delete c.__norm; c.id = st.eid; return c; };
   if (W.version) {
     const c = built[W.version.from]; if (!c) throw new Error('write.version.from unknown');
@@ -403,7 +411,7 @@ async function run(st, refs, plan) {
   console.log(table.join('\n'));
   if (verify) console.log('ENGINES ' + verify);
   console.log(`REVIEW ${file}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
-  if (writes.length) console.log('WRITES ' + JSON.stringify(writes));
+  if (writes.length) console.log(live ? `WROTE ${writes.map(w => w.doc_id).join(', ')} into ${liveDir}` : 'WRITES ' + JSON.stringify(writes));
 }
 
 // ------------------------------------------------------------------ main

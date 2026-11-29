@@ -9,3 +9,7 @@ engine_tests/*.png
 build/
 tools/node_modules/
 .tools/
+
+# Studio data (tools/serve.mjs); backups and exports
+data/
+exports/*.zip

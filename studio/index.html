@@ -1,5 +1,14 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>HAI-FX Studio</title>
-<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="theme-color" content="#111015">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="HAI-FX">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -250,6 +259,12 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
 .cell .cl { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .cell .cd { font: 11px/1.35 var(--f-mono); color: var(--muted); opacity: .8; text-align: left; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .ofoot .tin { flex: 1 1 220px; }
+.settings { max-width: 640px; }
+.settings .sec { padding-inline: 0; }
+.settings .sec p { margin: 0 0 8px; max-width: 70ch; }
+.settings .field { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; font-size: 12.5px; color: var(--muted); }
+.settings .field .tin { width: 100%; }
+.settings .banner { margin: 0 0 6px; padding: 8px 10px; border-radius: 6px; }
 .refview { display: flex; justify-content: center; }
 .refview canvas { max-width: 100%; height: auto; cursor: crosshair; }
 .picked { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -274,6 +289,7 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
     <div class="spacer"></div>
     <button class="ibtn" id="undoBtn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
     <button class="ibtn" id="redoBtn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>↷</button>
+    <button class="ibtn" id="setBtn" title="Settings: where your work is saved, backups, Claude" aria-label="Settings">⚙</button>
     <button class="btn primary" id="saveBtn" disabled>Save</button>
   </header>
   <div class="drawer gut" id="saveDrawer" hidden>
@@ -344,6 +360,7 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
   </main>
 </div>
 
+<script src="runtime.js"></script>
 <script src="fxcore.js"></script>
 <script src="fxgpu.js"></script>
 <script src="fxexport.js"></script>
@@ -415,7 +432,7 @@ const layerById = id => S.cur.layers.find(l => l.id === id);
 const fxSize = e => (e.canvas.mode === 'pixel' ? e.canvas.pixelSize : e.canvas.size);
 const changes = () => (S.base && S.cur ? FX.diff(S.base, S.cur) : []);
 const openProposals = () => S.proposals.filter(p => p.status === 'open' || !p.status);
-const refUrl = r => '/_blob/' + r.assetId;
+const refUrl = r => HAIFX.assetUrl(r.assetId);
 const refName = r => r.caption || r.name || 'Reference';
 
 // ------------------------------------------------------------ rendering
@@ -738,7 +755,7 @@ async function submitNote(st, text, errEl) {
   closeComposer();
   try {
     const saved = await addNote(note);
-    toast(saved ? `Note ${num} pinned on frame ${note.frame}${label ? ' · ' + label : ''}. Claude reads it next round.` : 'Pinned in this tab only. Saving needs the Claude app.', { label: 'See notes', run: () => switchTab('notes') });
+    toast(saved ? `Note ${num} pinned on frame ${note.frame}${label ? ' · ' + label : ''}. Claude reads it next round.` : 'Pinned in this tab only: this browser will not save data for the page.', { label: 'See notes', run: () => switchTab('notes') });
   } catch (e) {
     if (temp) { S.notes = S.notes.filter(n => n !== temp); renderTabs(); drawPins(); }
     toast('The note was NOT saved (' + (e.code || e.message) + ').', { label: 'Try again', run: () => submitNote(st, text) });
@@ -1172,7 +1189,7 @@ function tabRefs(body) {
   if (S.assets) {
     const input = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: e => uploadRefs([...e.target.files]) });
     body.append(h('div', { class: 'row', style: 'padding:0 14px' }, input, h('button', { class: 'btn', onclick: () => input.click() }, 'Add images')));
-  } else body.append(h('div', { class: 'empty', text: 'Uploading needs editor access in the Claude app.' }));
+  } else body.append(h('div', { class: 'empty', text: 'This browser will not save images for the page.' }));
   const grid = h('div', { class: 'refs' });
   for (const r of S.refs) {
     const beside = S.sideRef && S.sideRef.assetId === r.assetId, asBg = S.bg === 'ref' && S.bgRef && S.bgRef.assetId === r.assetId;
@@ -1215,7 +1232,7 @@ async function decodeSources(items, into) {
     const grid = cols > 1 || rows > 1 ? { cols, rows, frames: Math.max(1, +it.frames || cols * rows) } : null, key = it.data + JSON.stringify(grid);
     if (S.sources[sid] && S.sources[sid].key === key) { next[sid] = S.sources[sid]; continue; }
     try {
-      // decode through an <img>: the artifact's security policy blocks fetch() of data: URLs
+      // decode through an <img> (works under strict content policies that block fetch() of data: URLs)
       const bmp = new Image(); bmp.src = it.data; await bmp.decode();
       const c = document.createElement('canvas'); c.width = bmp.naturalWidth; c.height = bmp.naturalHeight;
       const g = c.getContext('2d'); g.drawImage(bmp, 0, 0);
@@ -1287,7 +1304,7 @@ function tabHistory(body) {
   // saved versions, newest first, each with a strip of four frames
   const sec = h('div', { class: 'sec' }, h('h3', { text: 'Saved versions' }));
   body.append(sec);
-  if (!S.versions.length) { sec.append(h('div', { class: 'muted', text: S.db ? 'None yet. Save a version to keep a checkpoint you can come back to.' : 'Versions need the Claude app.' })); return; }
+  if (!S.versions.length) { sec.append(h('div', { class: 'muted', text: S.db ? 'None yet. Save a version to keep a checkpoint you can come back to.' : 'Versions need storage this browser will not give the page.' })); return; }
   S.versions.forEach((v, i) => {
     const prev = S.versions[i + 1];
     const d = prev ? FX.diff(prev.effect, v.effect) : (v.changes || []);
@@ -1796,7 +1813,7 @@ async function askOnce(job) {
   // the top tier thinks longest; on a phone that may sleep mid-ask, prefer the faster tier unless the screen is held awake
   const phone = matchMedia('(pointer: coarse)').matches;
   job.tier = (!lim.modelTiers || lim.modelTiers.includes('complex')) && (job.awake || !phone) ? 'complex' : 'default';
-  cx.tools = !!lim.tools; cx.see = !claude && cx.tools; cx.sees = '';
+  cx.tools = !!lim.tools; cx.see = (!claude || !!lim.see) && cx.tools; cx.sees = '';
   try { cx.seams = inCx(cx, () => seamsOf(started)); } catch (e) { cx.seams = []; }
   const tools = [];
   if (lim.tools) {
@@ -1878,13 +1895,17 @@ const handoffTextFor = (a, comment) => {
 };
 const ASK_ERR = {
   not_granted: 'Asking Claude was not allowed for this page.', rate_limited: 'Too many asks at once, or your usage limit. Wait a moment.', invalid_json: 'The answer came back in a form the page could not read.',
-  agent_missing: 'Your agent is not connected. Add it to the Claude app as the local MCP server "hai-fx-agent", or as a connector named "HAI-FX Agent" (agent/README.md in the HAI-FX repo).',
+  agent_missing: 'Your agent is not connected. Start agent/hai-fx-agent.mjs --http 8787 and put its address in Settings (agent/README.md in the HAI-FX repo).',
+  needs_key: 'Add a Claude API key in Settings to ask Claude from this page.', bad_key: 'Claude did not accept the API key. Check it in Settings.',
+  refused: 'Claude declined this ask. Try wording it differently.', overloaded: 'Claude is busy right now. Try again in a minute.',
+  sdk_unreachable: 'Could not load the Claude library from cdn.jsdelivr.net. Check the connection and ask again.',
+  server_error: 'The HAI-FX server did not answer. Is node tools/serve.mjs still running?', too_long: 'Claude ran out of room before answering. Try a smaller ask.',
 };
 async function runAsk(again) {
   const text = again && again.text ? again.text : $('askText').value.trim();
   if (!text) { $('askText').focus(); return; }
   const backend = (again && again.backend) || (mine() ? 'mine' : 'claude');
-  if (backend === 'claude' && !S.sample) { toast('Asking Claude from the page needs the Claude app.'); return; }
+  if (backend === 'claude' && !S.sample) { openSettings('Add a Claude API key to ask Claude from this page.'); return; }
   if (!again || !again.text) $('askText').value = '';
   const started = again && again.base ? again.base : clean(S.cur);
   const id = again && again.id && !S.jobs.has(again.id) ? again.id : newId('a');
@@ -1962,11 +1983,10 @@ function renderAskNotice() {
 $('askBtn').onclick = () => runAsk();
 $('askText').addEventListener('keydown', e => { if (e.key === 'Enter') runAsk(); });
 
-// ------------------------------------------- rounds (wake the Claude session watching the Studio)
+// ------------------------------------------- rounds (Claude Code on this computer, started by tools/serve.mjs)
 const SEND_WHY = {
-  writers_only: 'Only editors of this page can send to Claude.',
-  no_session: 'No Claude session is listening right now. Open your HAI-FX chat and say "check the studio".',
-  off: 'Sending is not available here. Open your HAI-FX chat and say "check the studio".',
+  no_cli: 'Rounds run on your computer: start the Studio with node tools/serve.mjs where Claude Code is installed, or tell Claude in your chat.',
+  off: 'Rounds run on your computer: start the Studio with node tools/serve.mjs where Claude Code is installed, or tell Claude in your chat.',
 };
 // What a round would pick up that no round has answered yet: open notes, choices answered since the last reply.
 function waitingForRound() {
@@ -1987,8 +2007,7 @@ function renderRoundLine() {
 async function sendRound(extra) {
   const state = S.comments ? await S.comments.canSendToClaude().catch(() => 'off') : 'off';
   if (state !== 'available') { toast(SEND_WHY[state] || 'Sending is not available right now. Tell Claude in your chat instead.'); return false; }
-  let anchor;
-  try { anchor = await S.comments.anchorFor($('viewer')); } catch (e) { toast('Could not send: ' + (e.code || e.message)); return false; }
+  const anchor = null;
   const openNotes = S.notes.filter(x => x.status === 'open' && x.kind !== 'ask');
   const answered = S.proposals.filter(p => p.status === 'answered');
   const text = [
@@ -1998,12 +2017,12 @@ async function sendRound(extra) {
     extra && extra.trim() ? 'Message: ' + extra.trim() : '',
   ].filter(Boolean).join('\n').slice(0, 3800);
   try {
-    await S.comments.sendToClaude({ anchor, text });
+    await S.comments.sendToClaude({ anchor, text, effect: EID });
     S.sentAt = now(); renderRoundLine();
-    toast('Sent. Claude will reply in a comment and save a new version here.');
+    toast('Sent. Claude Code is running the round; its version and replies appear here when it is done.');
     return true;
   } catch (e) {
-    const msg = { consent_required: 'Allow this page to comment for you, then send again.', claude_unavailable: 'No Claude chat could take it. Tell Claude in your chat instead.', rate_limited: 'Too many sends. Wait a moment.', forbidden: 'You cannot send to Claude from this page.' }[e.code];
+    const msg = { no_cli: SEND_WHY.no_cli, claude_unavailable: 'Claude Code could not start. Tell Claude in your chat instead.', rate_limited: 'A round for this effect is already running.' }[e.code];
     toast(msg || 'Could not send (' + (e.code || 'error') + ').');
     return false;
   }
@@ -2131,7 +2150,7 @@ function zip(files) { // store-only zip; files: [{name, data: Uint8Array}]
 }
 // Engine-ready export built in the page: live shaders for GPU layers, baked sheets for the rest.
 async function downloadEngines() {
-  if (!S.downloads) { toast('Downloads need the Claude app.'); return; }
+  if (!S.downloads) { toast('Downloads are not available here.'); return; }
   toast('Building Godot and Defold files…');
   const e = clean(S.cur), enc = new TextEncoder(), sources = {};
   for (const it of S.sourceItems) {
@@ -2155,7 +2174,7 @@ async function downloadEngines() {
 }
 // A WebM of the preview over the current background, for sharing.
 async function recordVideo() {
-  if (!S.downloads) { toast('Downloads need the Claude app.'); return; }
+  if (!S.downloads) { toast('Downloads are not available here.'); return; }
   const F = S.cur.canvas.frames, fps = S.cur.canvas.fps;
   if (S.cache.frames.filter(Boolean).length < F) { toast('Still rendering; try again in a moment.'); return; }
   const size = S.cache.size, W = size * Math.max(1, Math.round(384 / size));
@@ -2177,7 +2196,7 @@ async function recordVideo() {
   catch (err) { if (err.code !== 'declined') toast('Download failed: ' + (err.code || err.message)); }
 }
 async function download() {
-  if (!S.downloads) { toast('Downloads need the Claude app. Claude can also export straight into the repo.'); return; }
+  if (!S.downloads) { toast('Downloads are not available here. Claude can also export straight into the repo.'); return; }
   const e = clean(S.cur), ex = FX.exportPasses(e, { sources: S.sources }), size = ex.size;
   const cols = Math.min(ex.frameCount, 8), rows = Math.ceil(ex.frameCount / cols);
   const files = [], atlas = { meta: { effect: EID, size, fps: ex.fps, frames: ex.frameCount, mode: e.canvas.mode, version: S.baseVersion, generator: 'hai-fx studio' }, passes: [] };
@@ -2324,7 +2343,8 @@ function openGallery(o) {
   const desc = h('textarea', { class: 'tin', rows: 2, 'aria-label': 'Describe the new effect', placeholder: 'Describe it: "coin pickup sparkle", "a ring of lightning that pulses twice", "rain on a window"' });
   const nameOf = t => { const w = t.replace(/\s+/g, ' ').trim().split(' ').slice(0, 5).join(' ').slice(0, 32); return w.charAt(0).toUpperCase() + w.slice(1); };
   const startOf = async () => { const g = S.groups.find(x => x.id === newIn); return g ? groupStart(g) : BLANK; };
-  const build = h('button', { class: 'btn claude', disabled: !S.sample, title: S.sample ? '' : 'Needs the Claude app', onclick: async () => {
+  const build = h('button', { class: 'btn claude', title: S.sample ? '' : 'Needs a Claude API key (Settings)', onclick: async () => {
+    if (!S.sample) { openSettings('Add a Claude API key so Claude can build effects from a description.'); return; }
     const t = desc.value.trim(); if (!t) { desc.focus(); return; }
     build.disabled = true; createEffect(nameOf(t), await startOf(), {}, 'New effect: ' + t, t, null, newIn);
   } }, 'Build it with Claude');
@@ -2529,6 +2549,79 @@ function groupPrompt(eid = EID) {
     (others.length ? ' The other effects in the group: ' + others.join(', ') + '.' : '');
 }
 
+// ------------------------------------------------------------------ settings: where work is saved, backups, Claude
+// Two tiers (studio/runtime.js): served by tools/serve.mjs, documents are files in its data folder; opened
+// from any other web host, they live in this browser. Backup / Restore move everything as one zip.
+async function downloadBackup() {
+  try {
+    const blob = await HAIFX.backup();
+    await S.downloads.save({ filename: `hai-fx-backup-${new Date().toISOString().slice(0, 10)}.zip`, data: blob });
+    store.set('backupAt', now());
+    return true;
+  } catch (e) { toast('Could not make the backup: ' + (e.message || e.code)); return false; }
+}
+async function restoreBackup(file) {
+  // the open effect must not autosave over what the backup brings back: pause saving, restore, reload
+  await saveDraft(); clearTimeout(draftTimer); S.deleting = true;
+  try {
+    const r = await HAIFX.restore(file);
+    S.saveState = 'saved';
+    toast(`Restored ${r.docs} item${r.docs === 1 ? '' : 's'}${r.assets ? ` and ${r.assets} image${r.assets === 1 ? '' : 's'}` : ''}. Reopening…`);
+    setTimeout(() => location.reload(), 900);
+  } catch (e) { S.deleting = false; toast('Could not restore: ' + (e.message || e.code)); }
+}
+// browser tier: a gentle reminder now and then, since browsers may clear a site's data
+function backupNudge() {
+  if (HAIFX.tier !== 'browser') return;
+  const last = Date.parse(store.get('backupAt') || '') || 0, asked = Date.parse(store.get('nudgeAt') || '') || 0, week = 7 * 864e5;
+  if (Date.now() - Math.max(last, asked) < week) return;
+  setTimeout(() => {
+    if (!S.effects.some(x => !x.hidden)) return;
+    store.set('nudgeAt', now());
+    toast('Your effects are saved in this browser only. Keep a copy now and then.', { label: 'Download a backup', run: downloadBackup });
+  }, 4000);
+}
+function openSettings(why) {
+  closeOverlay(); closeComposer();
+  const st = HAIFX.settings.get(), server = HAIFX.tier === 'server', info = HAIFX.info || {};
+  const key = h('input', { class: 'tin', type: 'password', value: st.apiKey, autocomplete: 'off', spellcheck: 'false', placeholder: server && info.claude ? 'not needed: the server has one' : 'sk-ant-…', 'aria-label': 'Claude API key' });
+  const model = h('input', { class: 'tin', value: st.model, spellcheck: 'false', placeholder: 'claude-opus-5-5', 'aria-label': 'Claude model' });
+  const agent = h('input', { class: 'tin', value: st.agentUrl, spellcheck: 'false', placeholder: 'http://127.0.0.1:8787/mcp/<token>', 'aria-label': 'Address of your own agent' });
+  const file = h('input', { type: 'file', accept: '.zip,application/zip', hidden: true, onchange: e => { const f = e.target.files[0]; if (f) restoreBackup(f); } });
+  const p = t => h('p', { class: 'muted', text: t });
+  const where = !HAIFX.tier ? [p('This browser will not save data for this page (a private window?): edits stay in this tab until it closes.')]
+    : server ? [p('On this computer, as files in ' + (info.data || 'the data folder') + '.'), p('Claude Code and the HAI-FX tools read and write the same files, so changes they make show up here by themselves.')]
+    : [p('In this browser, on this device only. Nothing is sent anywhere.'),
+      p(info.persisted ? 'The browser has agreed to keep it.' : 'Browsers can clear a site\'s data when space runs low, and Safari after 7 days without a visit unless the Studio is added to the Dock or Home Screen. Keep a backup.')];
+  const save = async () => {
+    HAIFX.settings.set({ apiKey: key.value, model: model.value, agentUrl: agent.value });
+    S.sample = await HAIFX.use('sample').catch(() => null); S.mcp = await HAIFX.use('mcp').catch(() => null);
+    if (!S.mcp && S.agent === 'mine') { S.agent = 'claude'; store.set('agent', 'claude'); }
+    renderAgentPick(); closeOverlay(); toast('Settings saved.');
+  };
+  const node = h('div', { class: 'overlay', role: 'dialog', 'aria-label': 'Settings' },
+    h('div', { class: 'ohead gut' }, h('h3', { text: 'Settings' }), h('div', { class: 'spacer' }), h('button', { class: 'btn ghost', onclick: closeOverlay }, 'Close')),
+    h('div', { class: 'obody gut settings' },
+      why ? h('p', { class: 'banner claude', text: why }) : null,
+      h('section', { class: 'sec' }, h('h3', { text: 'Where your work is saved' }), ...where,
+        HAIFX.tier ? h('div', { class: 'row' },
+          h('button', { class: 'btn small', onclick: downloadBackup }, 'Download a backup'),
+          h('button', { class: 'btn small ghost', onclick: () => file.click() }, 'Restore from a backup…'), file) : null,
+        HAIFX.tier ? p('A backup is one zip of every effect, version, note and image. Restoring adds what it holds and replaces items with the same name. It also opens in the local Studio (unzip it as its data folder).') : null),
+      h('section', { class: 'sec' }, h('h3', { text: 'Asking Claude' }),
+        p(server && info.claude ? 'Asks go through the Claude account of the HAI-FX server on this computer. A key here would be used instead.' : 'Asks from this page use your Claude API key, kept in this browser only, and are billed to it.'),
+        h('label', { class: 'field' }, h('span', { text: 'API key' }), key),
+        h('label', { class: 'field' }, h('span', { text: 'Model' }), model)),
+      h('section', { class: 'sec' }, h('h3', { text: 'Your own agent' }),
+        p('Any harness or model through agent/hai-fx-agent.mjs --http 8787 (see agent/README.md). Leave empty to use Claude.'),
+        h('label', { class: 'field' }, h('span', { text: 'Address' }), agent)),
+      h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: save }, 'Save'), h('button', { class: 'btn ghost', onclick: closeOverlay }, 'Cancel'))));
+  document.body.append(node);
+  S.overlay = { kind: 'settings', node }; renderChoiceBar();
+  (why && !st.apiKey ? key : null)?.focus();
+}
+$('setBtn').onclick = () => openSettings();
+
 // ------------------------------------------------------------------ boot
 function banner(content) { const b = $('banner'); b.textContent = ''; if (!content) { b.hidden = true; return; } b.append(...[].concat(content)); b.hidden = false; }
 // Effects open in place (no reload), so asks keep running while the artist moves between effects.
@@ -2538,12 +2631,12 @@ async function boot() {
   const first = startEffect();
   requestAnimationFrame(tick);
   if (!HASH[0] || store.get('gallery')) { store.set('gallery', null); openGallery(); }
-  const use = n => (window.claude && window.claude.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null));
+  const use = n => HAIFX.use(n).catch(() => null);
   const [db, assets, downloads, comments, sample, mcp] = await Promise.all([use('db'), use('assets'), use('downloads'), use('comments'), use('sample'), use('mcp')]);
   Object.assign(S, { db, assets, downloads, comments, sample, mcp });
   renderAgentPick();
-  if (!sample && !mcp) { $('askBtn').disabled = true; $('askStatus').textContent = 'Asking Claude from the page needs the Claude app.'; }
-  if (!db) { banner(h('span', { text: 'Working offline: edits stay in this tab. Open the page in the Claude app to save versions and notes.' })); updateHeader(); return; }
+  if (!db) { banner(h('span', { text: 'This browser will not save data for this page (a private window?): edits stay in this tab until it closes.' })); updateHeader(); return; }
+  backupNudge();
   updateHeader(); renderTabs();
   db.collection('effects').limit(500).onSnapshot(q => {
     S.effects = q.docs.map(d => { const x = d.data(); if (d.id === EID) S.indexCreated = x.createdAt; return { id: d.id, name: x.name || (x.effect && x.effect.name) || d.id, t: x.t, createdAt: x.createdAt, thumb: x.thumb && x.thumb.url ? x.thumb : null, hidden: !!x.hidden, group: x.hidden ? '' : x.group || '' }; });
@@ -2664,6 +2757,8 @@ function subscribeItems() {
     renderTabs(); drawPins(); renderChoiceBar(); renderAskNotice(); renderRoundLine();
   }, err => { clearTimeout(loading); banner(h('span', { text: 'Saved versions are unavailable right now (' + err.code + '). Edits stay in this tab.' })); });
 }
+// a handle for tools and tests (tools/check.mjs drives the Studio through it)
+HAIFX.studio = { S, edited, saveVersion, uploadRefs, refUrl, openSettings, openGallery, loadEffect };
 boot();
 })();
 </script>

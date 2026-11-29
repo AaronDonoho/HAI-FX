@@ -4,39 +4,20 @@ The Studio's Ask box has a picker next to the Ask button: **Claude** or **your a
 and every ask (and "Have … build it properly") runs on your harness and model, with the same page tools
 Claude uses. Asks run in parallel and keep running while you open other effects.
 
-The page reaches your agent through an MCP server (asks to your agent before it is set up end with these
-steps). Two ways to provide one:
-
-## A. Local server in the Claude desktop app (simplest)
-
-Add to the app's MCP config (Settings → Developer → Edit config, `claude_desktop_config.json`), then
-restart the app:
-
-```json
-{
-  "mcpServers": {
-    "hai-fx-agent": {
-      "command": "node",
-      "args": ["/path/to/hai-fx/agent/hai-fx-agent.mjs"],
-      "env": { "HAI_FX_BASE_URL": "http://localhost:11434/v1", "HAI_FX_MODEL": "<your model>" }
-    }
-  }
-}
-```
-
-The server's name must be exactly `hai-fx-agent`. Open the Studio in the desktop app; the first ask asks
-you to allow it.
-
-## B. A claude.ai connector (any Claude app)
-
-Run the adapter where claude.ai can reach it over HTTPS (behind your reverse proxy or a tunnel):
+The page reaches your agent over HTTP: run the adapter, then put its address in the Studio's **Settings →
+Your own agent** (the picker next to Ask appears once an address is set).
 
 ```bash
-HAI_FX_BASE_URL=… HAI_FX_MODEL=… HAI_FX_TOKEN=<long random string> node agent/hai-fx-agent.mjs --http 8787
+HAI_FX_BASE_URL=http://localhost:11434/v1 HAI_FX_MODEL=<your model> HAI_FX_TOKEN=<long random string> node agent/hai-fx-agent.mjs --http 8787
 ```
 
-Then in claude.ai: Settings → Connectors → Add custom connector, name it exactly **HAI-FX Agent**, URL
-`https://<your host>/mcp/<token>`. The token keeps strangers off your model.
+Address: `http://127.0.0.1:8787/mcp/<token>`. The token keeps other pages and people off your model. The
+adapter answers browser requests from any page that knows the address (it sends CORS headers), so this
+works with the local Studio (`node tools/serve.mjs`) and with a hosted one. A hosted Studio served over
+HTTPS may be stopped by the browser from calling a plain `http://` address (mixed content or local-network
+rules, which differ by browser): put the adapter behind HTTPS then, or use the local Studio.
+
+The same adapter also runs over stdio (`node agent/hai-fx-agent.mjs`, no `--http`) for any MCP client.
 
 ## Backends
 

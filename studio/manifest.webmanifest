@@ -1,0 +1,11 @@
+{
+  "name": "HAI-FX Studio",
+  "short_name": "HAI-FX",
+  "description": "Game effects for Godot and Defold, smooth HD and pixel art, built in layers with Claude.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#111015",
+  "theme_color": "#111015",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
