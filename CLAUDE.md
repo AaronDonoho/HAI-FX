@@ -108,8 +108,11 @@ the engines). It catches regressions that single-effect checks miss.
   Images, History) fit without scrolling sideways.
   Artist-facing rules (from the artist): American spelling ("color"); no measurement UI (metrics,
   checks and budgets are for Claude: Ask's prompt, rounds, tools); nothing is lost by navigating
-  (autosave) and deleting is the way out. Edit tab: a folded **Effect** panel (name, frames, frame
-  rate, resolution, pixel colors, loop/tile, seed, downloads), then layers. Deleting an effect (in the
+  (autosave) and deleting is the way out. Edit tab: a folded **Effect** panel (name, group, **Style** Smooth/Pixel
+  with one **Size** row for that style, frames, frame rate, **Plays** once/loops, tiles; Pixel colors, Dither and
+  Edge cutoff only in Pixel style; seed, downloads), then layers. Style is part of the effect (an edit), not a
+  view option; the preview enlarges Smooth effects smoothly and Pixel effects with hard pixel edges, always
+  replays, and is either fitted to the space or **Actual size** (one effect pixel per screen pixel). Deleting an effect (in the
   Gallery) removes every item plus the index doc. Selecting a layer **highlights** its pixels on the stage (the effect is also
   rendered without that layer; what differs on screen is the layer's part), and blends are named
   for what they do: **glow** (`add`), **paint** (`normal`), **rework** (`replace`). **Undo/redo**
@@ -261,8 +264,7 @@ with the preview: `contentError` (mean abs error, 0-255) and `timingSlips`.
 `FX.findSeams(frames, size)` finds hard lines that stay put while the effect moves (rows/columns whose
 brightness jump, averaged over frames and counted only between pixels that both move, is well above
 the rows around them); four or more parallel lines are flagged `pattern` (streaks, bands). The
-Studio's **Seams** button shows unusually strong lasting edges and marks seams in red; in-page Ask gets
-the same report (with the layer and sprite row that draws each), seams in every preview, a
+Studio has no seam view (measurements are not artist UI); in-page Ask gets the report (with the layer and sprite row that draws each), seams in every preview, a
 `look_closer` tool for exact pixels, and the artist's open notes; `round.mjs inspect` prints SEAM lines.
 A seam drawn by a sprite at a fixed place is in the sprite's pixels: fix the sprite, not the settings.
 

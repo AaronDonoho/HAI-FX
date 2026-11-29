@@ -93,6 +93,7 @@ select.tin { padding: 3px 4px; }
 .stagebox { flex: 1; min-height: 180px; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 10px; overflow: hidden; }
 .stage { position: relative; line-height: 0; box-shadow: 0 0 0 1px var(--line); flex: none; }
 .stage canvas { display: block; image-rendering: pixelated; cursor: crosshair; }
+.stage canvas.smooth, .cell canvas.smooth { image-rendering: auto; }
 .refside { margin: 0; position: relative; flex: none; display: flex; align-items: center; justify-content: center; background: #000; box-shadow: 0 0 0 1px var(--line); overflow: hidden; }
 .refside img { max-width: 100%; max-height: 100%; display: block; object-fit: contain; }
 .refside .lbl, .bgchip { position: absolute; left: 6px; top: 6px; line-height: 1.3; font-size: 11px; background: rgba(17,16,21,0.82); border: 1px solid var(--line-2); border-radius: 999px; padding: 2px 4px 2px 8px; display: flex; gap: 4px; align-items: center; max-width: calc(100% - 12px); }
@@ -323,15 +324,11 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
         <button class="ibtn" id="nextBtn" aria-label="Next frame">▶</button>
         <div class="scrubwrap"><input type="range" id="scrub" min="0" max="23" value="0" aria-label="Frame"><div class="ticks" id="ticks" aria-hidden="true"></div></div>
         <span class="tread mono" id="tread"><b>00</b>/24</span>
-        <select id="speed" aria-label="Playback speed"><option value="2">2×</option><option value="1" selected>1×</option><option value="0.5">½×</option><option value="0.25">¼×</option></select>
+        <select id="speed" aria-label="Playback speed"><option value="2">Speed 2×</option><option value="1" selected>Speed 1×</option><option value="0.5">Speed ½×</option><option value="0.25">Speed ¼×</option></select>
       </div>
       <div class="viewbar">
         <label>Background <select id="bgSel" aria-label="Background"></select></label>
-        <div class="seg" role="group" aria-label="Render mode"><button id="modeSmooth" aria-pressed="true">Smooth</button><button id="modePixel" aria-pressed="false">Pixel</button></div>
-        <select id="zoom" aria-label="Zoom" class="hide-sm"><option value="fit">Fit</option><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option></select>
-        <label class="hide-sm"><input type="checkbox" id="loopChk" checked> Loop</label>
-        <button class="btn small" id="seamBtn" aria-pressed="false" title="Show where brightness changes sharply, and mark seams: hard lines that stay put while the effect moves">Seams</button>
-        <span class="mono muted" id="seamInfo" hidden></span>
+        <button class="btn small" id="actualBtn" aria-pressed="false" title="Show the effect at the size it has in a game: one pixel of the effect per pixel of your screen">Actual size</button>
       </div>
     </section>
 
@@ -386,7 +383,7 @@ const item = id => S.db.doc(ITEMS + '/' + id);
 // ------------------------------------------------------------------ state
 const S = {
   base: null, baseVersion: 0, baseMeta: null, cur: null, sel: null, tab: 'edit',
-  frame: 0, playing: true, speed: 1, loop: true, zoom: 'fit', bg: 'dark', bgRef: null, bgImg: null, sideRef: null,
+  frame: 0, playing: true, speed: 1, actual: false, bg: 'dark', bgRef: null, bgImg: null, sideRef: null,
   muted: new Set(), solo: null,
   cache: { gen: 0, size: 128, groups: [], frames: [] },
   metrics: null, metricsGen: 0,
@@ -400,7 +397,7 @@ const store = {
   get(k) { try { return localStorage.getItem('haifx.' + k); } catch (e) { return null; } },
   set(k, v) { try { v === null ? localStorage.removeItem('haifx.' + k) : localStorage.setItem('haifx.' + k, v); } catch (e) {} },
 };
-if (store.get('zoom')) S.zoom = store.get('zoom');
+store.set('zoom', null); // the old zoom steps are gone; don't keep a stale choice around
 if (BGS[store.get('bg')]) S.bg = store.get('bg');
 if (store.get('hl') === '0') S.hl = false;
 
@@ -469,7 +466,7 @@ function renderFrames(effect, target, onDone) {
       if (target === S.cache && f === S.frame) draw();
     }
     if (k < order.length) setTimeout(step, 0);
-    else { target.doneGen = gen; if (target === S.cache && S.seamView) draw(); if (onDone) onDone(); }
+    else { target.doneGen = gen; if (onDone) onDone(); }
   })();
 }
 let renderTimer = 0;
@@ -479,7 +476,7 @@ function rerender() {
 }
 // Selected layer highlight: the effect is also rendered WITHOUT the selected layer; pixels that
 // differ are the layer's part (this works for every blend, including layers that rework what's below).
-const hlLayer = () => (S.hl && S.sel && !S.seamView && !S.overlay && S.cur && layerById(S.sel)) || null;
+const hlLayer = () => (S.hl && S.sel && !S.overlay && S.cur && layerById(S.sel)) || null;
 function refreshHighlight() {
   const l = hlLayer(), chip = $('hlChip');
   if (!l) { chip.hidden = true; S.hlFor = null; draw(); return; }
@@ -517,8 +514,9 @@ function drawHighlight(ctx, W) {
   chip.hidden = false;
   $('hlChipText').textContent = !mk ? `Finding ${l.label}…` : mk.n ? `Highlighting ${l.label}` : `${l.label}: nothing in this frame`;
   if (!mk) return;
-  ctx.imageSmoothingEnabled = false; ctx.drawImage(mk.canvas, 0, 0, W, W);
+  ctx.imageSmoothingEnabled = isSmooth(S.cur); ctx.drawImage(mk.canvas, 0, 0, W, W);
 }
+const isSmooth = e => !!e && (e.canvas || {}).mode !== 'pixel';
 $('hlChipX').onclick = () => { S.hl = false; store.set('hl', '0'); refreshHighlight(); renderTabs(); };
 
 function paintBg(ctx, w, hgt) {
@@ -532,9 +530,9 @@ function paintBg(ctx, w, hgt) {
     ctx.drawImage(im, (w - dw) / 2, (hgt - dh) / 2, dw, dh);
   } else { ctx.fillStyle = (BGS[S.bg] || BGS.dark)[1] || '#14121a'; ctx.fillRect(0, 0, w, hgt); }
 }
-function paintFrame(ctx, passes, w, hgt) {
+function paintFrame(ctx, passes, w, hgt, smooth) {
   if (!passes) return;
-  ctx.imageSmoothingEnabled = false;
+  ctx.imageSmoothingEnabled = !!smooth;
   for (const p of passes) {
     ctx.globalCompositeOperation = p.blend === 'add' ? 'lighter' : 'source-over';
     ctx.drawImage(p.canvas, 0, 0, w, hgt);
@@ -542,70 +540,17 @@ function paintFrame(ctx, passes, w, hgt) {
   ctx.globalCompositeOperation = 'source-over';
 }
 
-// Seams view: the frame dimmed, with edges that stay put inside moving content drawn bright (the
-// lines the eye reads as seams), and seams marked in red. Found across frames, like FX.findSeams.
-function seamData() {
-  const c = S.cache, F = c.frames.length;
-  if (!F || c.frames.some(f => !f) || c.doneGen !== c.gen) return S.seamCache && S.seamCache.N === c.size && S.seamCache.F === F ? S.seamCache : null; // keep the last until this render is complete
-  if (S.seamCache && S.seamCache.gen === c.gen && S.seamCache.N === c.size) return S.seamCache;
-  const N = c.size, off = document.createElement('canvas'); off.width = off.height = N;
-  const g = off.getContext('2d', { willReadFrequently: true }), frames = sampleFrames(F, 12), Ls = [];
-  for (const f of frames) {
-    g.clearRect(0, 0, N, N); paintFrame(g, c.frames[f], N, N);
-    const d = g.getImageData(0, 0, N, N).data, L = new Float32Array(N * N);
-    for (let i = 0; i < N * N; i++) L[i] = (0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]) / 255 * d[i * 4 + 3] / 255;
-    Ls.push({ L, d });
-  }
-  const lo = new Float32Array(N * N).fill(9), hi = new Float32Array(N * N).fill(-9);
-  for (const { L } of Ls) for (let i = 0; i < N * N; i++) { if (L[i] < lo[i]) lo[i] = L[i]; if (L[i] > hi[i]) hi[i] = L[i]; }
-  const moving = i => Ls.length < 2 || hi[i] - lo[i] > 0.04, pmap = new Float32Array(N * N);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const i = y * N + x; if (!moving(i)) continue;
-    let e = 0;
-    for (const { L } of Ls) e += Math.max(x + 1 < N && moving(i + 1) ? Math.abs(L[i] - L[i + 1]) : 0, y + 1 < N && moving(i + N) ? Math.abs(L[i] - L[i + N]) : 0);
-    pmap[i] = e / Ls.length;
-  }
-  // brightness relative to what is usual for this effect: ordinary band edges stay dark, outliers glow
-  const vals = []; for (let i = 0; i < N * N; i++) if (pmap[i] > 0) vals.push(pmap[i]);
-  vals.sort((a, b) => a - b);
-  const med = vals.length ? vals[vals.length >> 1] : 0;
-  return (S.seamCache = { gen: c.gen, N, F, pmap, med, seams: FX.findSeams(Ls.map(x => x.d), N) });
-}
-function drawSeams(ctx, W) {
-  const sd = seamData(), info = $('seamInfo');
-  if (!sd) return;
-  const { N, pmap, med, seams } = sd, k = W / N;
-  ctx.fillStyle = 'rgba(10,9,14,0.72)'; ctx.fillRect(0, 0, W, W); // the frame stays faintly visible for context
-  const m = new ImageData(N, N);
-  for (let i = 0; i < N * N; i++) { const v = med > 0 ? Math.max(0, Math.min(1, (pmap[i] / med - 1.2) / 1.8)) : Math.min(1, pmap[i] * 3.2); m.data[i * 4] = 255; m.data[i * 4 + 1] = 240; m.data[i * 4 + 2] = 200; m.data[i * 4 + 3] = Math.round(v * 255); }
-  const t = document.createElement('canvas'); t.width = t.height = N; t.getContext('2d').putImageData(m, 0, 0);
-  ctx.imageSmoothingEnabled = false; ctx.drawImage(t, 0, 0, W, W);
-  ctx.lineWidth = Math.max(2, k * 0.35); ctx.font = `${Math.max(11, Math.round(k * 2.2))}px ui-monospace, monospace`;
-  let lab = 0;
-  for (const sm of seams) {
-    // seams in red; lines that are part of a pattern (streaks, bands) in dim amber
-    ctx.strokeStyle = ctx.fillStyle = sm.pattern ? 'rgba(242,184,75,0.5)' : '#ff4d4d';
-    const p = sm.at * k; ctx.beginPath();
-    if (sm.dir === 'row') { ctx.moveTo(sm.from * k, p); ctx.lineTo((sm.to + 1) * k, p); } else { ctx.moveTo(p, sm.from * k); ctx.lineTo(p, (sm.to + 1) * k); }
-    ctx.stroke();
-    if (!sm.pattern) { const dy = 14 + 15 * lab++; ctx.fillText(`${sm.dir} ${sm.at} · ${sm.ratio}×`, sm.dir === 'row' ? sm.from * k + 3 : p + 4, sm.dir === 'row' ? p - 4 : sm.from * k + dy); }
-  }
-  info.hidden = false;
-  const real = seams.filter(s => !s.pattern), pat = seams.length - real.length;
-  info.textContent = (real.length ? `${real.length} seam${real.length > 1 ? 's' : ''}: ${real.map(s => `${s.dir} ${s.at} (${s.ratio}×)`).join(', ')}` : 'No seams') + (pat ? ` · ${pat} pattern lines` : '');
-}
-$('seamBtn').onclick = () => { S.seamView = !S.seamView; $('seamBtn').setAttribute('aria-pressed', String(S.seamView)); if (!S.seamView) $('seamInfo').hidden = true; refreshHighlight(); };
-
 const stageCanvas = $('stageCanvas');
-// Size the preview to the space it has. Fit uses the largest square that fits (beside the
-// reference, when one is shown); the backing store is a whole multiple of the effect size.
+// Size the preview to the space it has: the largest square that fits (beside the reference, when
+// one is shown), or "Actual size" (one effect pixel per device pixel). The backing store is a whole
+// multiple of the effect size.
 function layoutStage() {
   if (!S.cur) return;
   const box = $('stagebox'), size = S.cache.size || fxSize(S.cur);
   const side = !$('refSide').hidden;
   const bw = box.clientWidth - 20, bh = box.clientHeight - 20;
   const availW = side ? (bw - 10) / 2 : bw;
-  let px = S.zoom === 'fit' ? Math.max(64, Math.floor(Math.min(availW, bh))) : size * +S.zoom;
+  const px = S.actual ? Math.max(8, Math.round(size / (window.devicePixelRatio || 1))) : Math.max(64, Math.floor(Math.min(availW, bh)));
   const Z = Math.max(1, Math.min(8, Math.ceil(px / size)));
   if (stageCanvas.width !== size * Z) stageCanvas.width = stageCanvas.height = size * Z;
   stageCanvas.style.width = stageCanvas.style.height = px + 'px';
@@ -620,9 +565,9 @@ function draw() {
   const W = stageCanvas.width;
   const ctx = stageCanvas.getContext('2d');
   paintBg(ctx, W, W);
-  paintFrame(ctx, S.cache.frames[S.frame], W, W);
-  if (S.seamView) drawSeams(ctx, W);
-  else drawHighlight(ctx, W);
+  stageCanvas.classList.toggle('smooth', isSmooth(S.cur));
+  paintFrame(ctx, S.cache.frames[S.frame], W, W, isSmooth(S.cur));
+  drawHighlight(ctx, W);
   updateTransport();
   drawPins();
   if (S.overlay && S.overlay.kind === 'compare') drawCompare();
@@ -638,9 +583,7 @@ function tick(t) {
     while (acc >= 1) {
       acc -= 1; moved = true;
       const F = S.cur.canvas.frames;
-      if (S.frame + 1 >= F) {
-        if (S.loop) S.frame = 0; else { S.frame = F - 1; setPlaying(false); break; }
-      } else S.frame++;
+      S.frame = S.frame + 1 >= F ? 0 : S.frame + 1;
     }
     if (moved) draw();
   }
@@ -997,24 +940,36 @@ function effectSettings(body) {
       h('option', { value: '', text: 'None', selected: !g }), S.groups.map(x => h('option', { value: x.id, text: x.name, selected: !!g && g.id === x.id })), h('option', { value: '+', text: 'New group…' })))));
     if (g && g.direction) sec.append(h('p', { class: 'gdir', style: 'margin:2px 0 8px', text: g.direction }));
   }
-  const specs = [
-    { key: 'frames', label: 'Frames', type: 'int', min: 4, max: 96, step: 1 },
-    { key: 'fps', label: 'Frame rate', type: 'int', min: 6, max: 60, step: 1, help: 'Frames per second.' },
-    { key: 'size', label: 'Smooth size', type: 'int', min: 32, max: 256, step: 8, help: 'Resolution in Smooth mode: frame width and height in pixels.' },
-    { key: 'pixelSize', label: 'Pixel size', type: 'int', min: 16, max: 128, step: 4, help: 'Resolution in Pixel mode: frame width and height in pixels.' },
-    { key: 'alphaCut', label: 'Alpha cut', type: 'num', min: 0.05, max: 0.95, step: 0.01, help: 'Pixel mode: how solid a pixel must be to be drawn.' },
-  ];
-  for (const s of specs) sec.append(paramRow(s, c[s.key], b[s.key], v => { c[s.key] = v; edited(); }, v => { c[s.key] = v; rerender(); }));
-  for (const [k, label] of [['loop', 'Seamless loop'], ['tile', 'Tiles seamlessly']]) sec.append(h('div', { class: 'param' }, h('label', { class: b[k] !== undefined && b[k] !== c[k] ? 'changed' : '', text: label }),
-    h('div', { class: 'wide' }, h('input', { type: 'checkbox', checked: !!c[k], 'aria-label': label, onchange: e => { c[k] = e.target.checked; edited(); } }))));
-  const PCOL = [['drawn', 'Palette + sprite colors'], ['palette', 'Palette only'], ['free', 'Any color']];
-  const pc = c.pixelColors || 'drawn';
-  sec.append(h('div', { class: 'param' }, h('label', { class: b.pixelColors !== undefined && b.pixelColors !== pc ? 'changed' : '', text: 'Pixel colors' }),
-    h('div', { class: 'wide' }, h('select', { class: 'tin', 'aria-label': 'Pixel colors', onchange: e => { c.pixelColors = e.target.value; edited(); } }, PCOL.map(([v, t]) => h('option', { value: v, selected: v === pc, text: t }))))));
-  sec.append(h('div', { class: 'param' }, h('label', { text: 'Dither' }), h('div', { class: 'wide' }, h('input', { type: 'checkbox', checked: c.dither, 'aria-label': 'Dither', onchange: e => { c.dither = e.target.checked; edited(); } }), h('span', { class: 'muted', text: 'Pixel mode: soft edges and in-between colors' }))));
+  const pixel = c.mode === 'pixel';
+  const run = (spec) => sec.append(paramRow(spec, c[spec.key], b[spec.key], v => { c[spec.key] = v; edited(); }, v => { c[spec.key] = v; rerender(); }));
+  // a two-way choice shown as a segmented control: [key, label, help, [[value, text], [value, text]]]
+  const seg = (key, label, help, opts, get) => {
+    const v = get(c), bv = b[key] === undefined ? undefined : get(b);
+    sec.append(h('div', { class: 'param' }, h('label', { class: bv !== undefined && bv !== v ? 'changed' : '', title: help, text: label }),
+      h('div', { class: 'wide' }, h('div', { class: 'seg', role: 'group', 'aria-label': label }, opts.map(([val, text]) =>
+        h('button', { 'aria-pressed': String(v === val), onclick: () => { if (get(c) === val) return; c[key] = key === 'mode' ? val : val === 'yes'; edited(); } }, text))))));
+  };
+  seg('mode', 'Style', 'Smooth: soft, high-resolution art. Pixel: pixel art, locked to your colors. Each style keeps its own size.',
+    [['smooth', 'Smooth'], ['pixel', 'Pixel']], x => (x.mode === 'pixel' ? 'pixel' : 'smooth'));
+  run(pixel ? { key: 'pixelSize', label: 'Size', type: 'int', min: 16, max: 128, step: 4, help: 'Frame width and height in pixels (Pixel style).' }
+    : { key: 'size', label: 'Size', type: 'int', min: 32, max: 256, step: 8, help: 'Frame width and height in pixels (Smooth style).' });
+  run({ key: 'frames', label: 'Frames', type: 'int', min: 4, max: 96, step: 1 });
+  run({ key: 'fps', label: 'Frame rate', type: 'int', min: 6, max: 60, step: 1, help: 'Frames per second.' });
+  seg('loop', 'Plays', 'Once: a one-shot (hits, explosions). Loops: repeats in the game, and moving textures (water, clouds, lightning) line up so the repeat has no jump.',
+    [['no', 'Once'], ['yes', 'Loops']], x => (x.loop ? 'yes' : 'no'));
+  sec.append(h('div', { class: 'param' }, h('label', { class: b.tile !== undefined && b.tile !== c.tile ? 'changed' : '', text: 'Tiles seamlessly' }),
+    h('div', { class: 'wide' }, h('input', { type: 'checkbox', checked: !!c.tile, 'aria-label': 'Tiles seamlessly', onchange: e => { c.tile = e.target.checked; edited(); } }))));
+  if (pixel) {
+    const PCOL = [['drawn', 'Palette + sprite colors'], ['palette', 'Palette only'], ['free', 'Any color']];
+    const pc = c.pixelColors || 'drawn';
+    sec.append(h('div', { class: 'param' }, h('label', { class: b.pixelColors !== undefined && b.pixelColors !== pc ? 'changed' : '', text: 'Pixel colors' }),
+      h('div', { class: 'wide' }, h('select', { class: 'tin', 'aria-label': 'Pixel colors', onchange: e => { c.pixelColors = e.target.value; edited(); } }, PCOL.map(([v, t]) => h('option', { value: v, selected: v === pc, text: t }))))));
+    sec.append(h('div', { class: 'param' }, h('label', { text: 'Dither' }), h('div', { class: 'wide' }, h('input', { type: 'checkbox', checked: c.dither, 'aria-label': 'Dither', onchange: e => { c.dither = e.target.checked; edited(); } }), h('span', { class: 'muted', text: 'Soft edges and in-between colors' }))));
+    run({ key: 'alphaCut', label: 'Edge cutoff', type: 'num', min: 0.05, max: 0.95, step: 0.01, help: 'How solid a pixel must be to be drawn: higher gives tighter, cleaner edges.' });
+  }
   sec.append(h('div', { class: 'param' }, h('label', { class: S.base && S.base.seed !== S.cur.seed ? 'changed' : '', text: 'Random seed' }),
     h('div', { class: 'wide' }, h('span', { class: 'mono', text: String(S.cur.seed) }), h('button', { class: 'btn small', onclick: () => { S.cur.seed = Math.floor(Math.random() * 9999) + 1; edited(); } }, 'Reroll'))));
-  sec.append(h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn small', onclick: downloadEngines }, 'Download for Godot, Defold + other engines'), h('button', { class: 'btn small', onclick: download }, 'Sprite sheets only'), h('button', { class: 'btn small', onclick: recordVideo }, 'Preview video')));
+  sec.append(h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn small', onclick: downloadEngines }, 'Download for Godot, Defold + other engines'), h('button', { class: 'btn small', onclick: recordVideo }, 'Preview video')));
   body.append(sec);
 }
 async function renameEffect(name) {
@@ -1325,9 +1280,10 @@ function tabHistory(body) {
 function changeText(c, eff) {
   const show = v => (typeof v === 'number' ? String(+v.toFixed(3)) : typeof v === 'string' ? v : JSON.stringify(v));
   const [head, key] = String(c.path).split('.');
+  if (head === 'canvas' && key === 'loop') return `Plays: ${c.from ? 'loops' : 'once'} → ${c.to ? 'loops' : 'once'}`;
   let what = c.path;
   if (head === 'palette') what = 'Color ' + key;
-  else if (head === 'canvas') what = ({ frames: 'Frames', fps: 'Frame rate', size: 'Smooth size', pixelSize: 'Pixel size', mode: 'Mode', loop: 'Seamless loop', tile: 'Tiles', alphaCut: 'Alpha cut', dither: 'Dither', pixelColors: 'Pixel colors' })[key] || key;
+  else if (head === 'canvas') what = ({ frames: 'Frames', fps: 'Frame rate', size: 'Size (Smooth)', pixelSize: 'Size (Pixel)', mode: 'Style', loop: 'Plays', tile: 'Tiles', alphaCut: 'Edge cutoff', dither: 'Dither', pixelColors: 'Pixel colors' })[key] || key;
   else if (head === 'seed') what = 'Random seed';
   else if (c.path === 'layer order') return 'Layer order changed';
   else {
@@ -1399,7 +1355,7 @@ function openCompare(cfg) {
         h('button', { class: 'btn small playsync', style: 'min-width:56px', onclick: () => setPlaying(!S.playing) }, S.playing ? 'Pause' : 'Play'),
         h('button', { class: 'ibtn', 'aria-label': 'Previous frame', onclick: () => { setPlaying(false); setFrame(S.frame - 1); } }, '◀'),
         h('button', { class: 'ibtn', 'aria-label': 'Next frame', onclick: () => { setPlaying(false); setFrame(S.frame + 1); } }, '▶'),
-        h('select', { class: 'speedsync', 'aria-label': 'Playback speed', onchange: e => setSpeed(e.target.value) }, [2, 1, 0.5, 0.25].map(v => h('option', { value: v, selected: v === S.speed, text: (v === 0.5 ? '½' : v === 0.25 ? '¼' : v) + '×' })))),
+        h('select', { class: 'speedsync', 'aria-label': 'Playback speed', onchange: e => setSpeed(e.target.value) }, [2, 1, 0.5, 0.25].map(v => h('option', { value: v, selected: v === S.speed, text: 'Speed ' + (v === 0.5 ? '½' : v === 0.25 ? '¼' : v) + '×' })))),
       h('button', { class: 'btn ghost', onclick: closeOverlay }, 'Close'),
       cfg.question ? h('p', { text: cfg.question }) : null, cfg.extra || null),
     h('div', { class: 'obody gut' }, grid),
@@ -1419,7 +1375,8 @@ function drawCompare() {
     const ctx = c.canvas.getContext('2d');
     paintBg(ctx, W, W);
     const F = c.cache.frames.length;
-    paintFrame(ctx, c.cache.frames[F ? S.frame % F : 0], W, W);
+    c.canvas.classList.toggle('smooth', isSmooth(c.effect));
+    paintFrame(ctx, c.cache.frames[F ? S.frame % F : 0], W, W, isSmooth(c.effect));
   }
 }
 async function finishCompare(ov, comment, none) {
@@ -2085,8 +2042,6 @@ function updateHeader() {
   if (n) pill.append(h('span', { class: 'mono', style: 'color:var(--warn)', text: `+${n}` }), h('span', { class: 'muted hide-sm', text: st }));
   pill.title = (S.baseVersion ? `v${S.baseVersion} saved ${ago(m && m.savedAt)} by ${m && m.savedBy === 'claude' ? 'Claude' : 'you'}${m && m.message ? ': ' + m.message : ''}` : 'No saved version yet') + (n ? `. ${n} edit${n > 1 ? 's' : ''} on top, ${st}.` : '');
   const sb = $('saveBtn'); sb.disabled = !n || !S.db; sb.textContent = n ? `Save as v${S.baseVersion + 1}` : 'Save version';
-  $('modeSmooth').setAttribute('aria-pressed', String(S.cur.canvas.mode !== 'pixel'));
-  $('modePixel').setAttribute('aria-pressed', String(S.cur.canvas.mode === 'pixel'));
   setFxName();
   if (!$('saveDrawer').hidden) fillSaveDrawer();
 }
@@ -2125,8 +2080,6 @@ function adoptBase(doc, keepCur) {
   if (!keepCur) { S.cur = FX.normalizeEffect(doc.effect); if (S.sel && !layerById(S.sel)) S.sel = null; }
   edited();
 }
-$('modeSmooth').onclick = () => { S.cur.canvas.mode = 'smooth'; edited(); };
-$('modePixel').onclick = () => { S.cur.canvas.mode = 'pixel'; edited(); };
 
 // -------------------------------------------------------------- download
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -2188,42 +2141,20 @@ async function recordVideo() {
   const done = new Promise(r => { rec.onstop = r; });
   rec.start();
   for (let i = 0; i < F * (S.cur.canvas.loop ? 3 : 1); i++) {
-    paintBg(ctx, W, W); paintFrame(ctx, S.cache.frames[i % F], W, W);
+    paintBg(ctx, W, W); paintFrame(ctx, S.cache.frames[i % F], W, W, isSmooth(S.cur));
     await new Promise(r => setTimeout(r, 1000 / fps));
   }
   rec.stop(); await done;
   try { await S.downloads.save({ filename: `${EID}_v${S.baseVersion}_preview.webm`, data: new Blob(chunks, { type: 'video/webm' }) }); }
   catch (err) { if (err.code !== 'declined') toast('Download failed: ' + (err.code || err.message)); }
 }
-async function download() {
-  if (!S.downloads) { toast('Downloads are not available here. Claude can also export straight into the repo.'); return; }
-  const e = clean(S.cur), ex = FX.exportPasses(e, { sources: S.sources }), size = ex.size;
-  const cols = Math.min(ex.frameCount, 8), rows = Math.ceil(ex.frameCount / cols);
-  const files = [], atlas = { meta: { effect: EID, size, fps: ex.fps, frames: ex.frameCount, mode: e.canvas.mode, version: S.baseVersion, generator: 'hai-fx studio' }, passes: [] };
-  for (const p of ex.passes) {
-    const c = document.createElement('canvas'); c.width = cols * size; c.height = rows * size;
-    const ctx = c.getContext('2d');
-    p.frames.forEach((img, f) => ctx.putImageData(new ImageData(img, size, size), (f % cols) * size, Math.floor(f / cols) * size));
-    const blob = await new Promise(r => c.toBlob(r, 'image/png'));
-    const name = `${EID}_${p.name}.png`;
-    files.push({ name, data: new Uint8Array(await blob.arrayBuffer()) });
-    atlas.passes.push({ name: p.name, blend: p.blend, layers: p.layers, image: name, columns: cols, rows, frameSize: size });
-  }
-  files.push({ name: `${EID}.atlas.json`, data: new TextEncoder().encode(JSON.stringify(atlas, null, 2)) });
-  files.push({ name: `${EID}.effect.json`, data: new TextEncoder().encode(JSON.stringify(e, null, 2)) });
-  try { await S.downloads.save({ filename: `${EID}_v${S.baseVersion}${changes().length ? '_edited' : ''}.zip`, data: zip(files) }); }
-  catch (err) { if (err.code !== 'declined') toast('Download failed: ' + (err.code || err.message)); }
-}
-
 // -------------------------------------------------------------- controls
 $('playBtn').onclick = () => setPlaying(!S.playing);
 $('prevBtn').onclick = () => { setPlaying(false); setFrame(S.frame - 1); };
 $('nextBtn').onclick = () => { setPlaying(false); setFrame(S.frame + 1); };
 $('scrub').addEventListener('input', e => { setPlaying(false); setFrame(+e.target.value); });
 $('speed').onchange = e => setSpeed(e.target.value);
-$('loopChk').onchange = e => { S.loop = e.target.checked; };
-$('zoom').value = S.zoom;
-$('zoom').onchange = e => { S.zoom = e.target.value; store.set('zoom', S.zoom); layoutStage(); };
+$('actualBtn').onclick = () => { S.actual = !S.actual; $('actualBtn').setAttribute('aria-pressed', String(S.actual)); layoutStage(); };
 // On narrow screens the pinned preview steps aside while you type, and sheets ride above the keyboard.
 const TYPING = 'input:not([type]), input[type="text"], input[type="number"], textarea';
 document.addEventListener('focusin', e => {
@@ -2678,7 +2609,7 @@ async function loadEffect(id, ask) {
     base: null, baseVersion: 0, baseMeta: null, cur: null, sel: null, frame: 0, muted: new Set(), solo: null, metrics: null,
     notes: [], proposals: [], refs: [], versions: [], rounds: [], draft: null, draftKey: '', saveState: '', remotePending: null,
     propsLoaded: false, itemsLoaded: false, sources: {}, sourceItems: [], groupItem: null, indexCreated: null, allIds: [],
-    lastCompare: null, deleting: false, sentAt: null, hlMasks: {}, hlFor: null, seamView: false,
+    lastCompare: null, deleting: false, sentAt: null, hlMasks: {}, hlFor: null,
   });
   if (S.bg === 'ref') { S.bg = 'dark'; S.bgRef = null; S.bgImg = null; }
   if (S.sideRef) { S.sideRef = null; $('refSide').hidden = true; }
