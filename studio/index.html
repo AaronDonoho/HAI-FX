@@ -35,7 +35,9 @@ button:disabled { cursor: default; }
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-block: 8px; }
 .mark { font: 600 16px/1 var(--f-mark); letter-spacing: 0.06em; color: var(--accent); }
 .mark span { color: var(--text); }
-.fxname { font-weight: 600; font-size: 14px; background: transparent; border: 1px solid transparent; border-radius: var(--r); padding: 2px 4px; max-width: 46vw; }
+.fxname { font-weight: 600; font-size: 14px; background: transparent; border: 1px solid transparent; border-radius: var(--r); padding: 2px 6px; max-width: 46vw; display: inline-flex; gap: 6px; align-items: center; min-width: 0; }
+.fxname span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fxname .gi { color: var(--muted); font-size: 15px; }
 .fxname:hover, .fxname:focus { border-color: var(--line-2); background: var(--panel-2); }
 .srcs { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; padding: 10px 12px; }
 .src { border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; font-size: 11px; color: var(--muted); }
@@ -152,7 +154,6 @@ select.tin { padding: 3px 4px; }
 .param.stack label { display: block; margin-bottom: 4px; }
 .tin.code { width: 100%; font: 12px/1.45 var(--f-mono); white-space: pre; overflow: auto; resize: vertical; tab-size: 2; }
 .codeerr { color: var(--bad); font: 12px var(--f-mono); white-space: pre-wrap; flex: 1 1 200px; }
-.newfx { flex-basis: 100%; display: grid; gap: 8px; max-width: 80ch; }
 .param input[type="range"] { width: 100%; accent-color: var(--accent); min-width: 0; }
 .param .num { width: 100%; text-align: right; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; font: 12px var(--f-mono); }
 .param .wide { grid-column: 2 / 4; display: flex; gap: 6px; align-items: center; min-width: 0; }
@@ -196,7 +197,22 @@ input[type="color"].swatch::-webkit-color-swatch { border: 0; border-radius: 3px
 .steps li.now span { color: var(--accent); }
 details.sec > summary { cursor: pointer; font-size: 11px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--faint); font-weight: 600; }
 details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: var(--muted); font-weight: 400; margin-left: 6px; }
-.danger-zone { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+/* ---------- gallery */
+.gal h4 { margin: 4px 0 10px; font-size: 11px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--faint); font-weight: 600; }
+.gal .grid { grid-template-columns: repeat(auto-fill, minmax(min(46%, 168px), 1fr)); margin-bottom: 22px; }
+.gcard { background: var(--panel); border: 2px solid var(--line); border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.gcard.cur { border-color: var(--accent); }
+.gcard > button.open { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 6px; min-width: 0; border-radius: 4px; }
+.gcard > button.open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gthumb { width: 100%; aspect-ratio: 1; border-radius: 4px; background-color: #14121a; background-repeat: no-repeat; background-size: 800% 100%; image-rendering: pixelated; animation: gstrip 1s steps(8) infinite; }
+.gthumb.wait { animation: none; background-image: none; display: grid; place-items: center; color: var(--faint); font-size: 11px; }
+@keyframes gstrip { to { background-position-x: 114.2857%; } }
+@media (prefers-reduced-motion: reduce) { .gthumb { animation: none; } }
+.gname { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gfoot { display: flex; gap: 6px; align-items: center; min-height: 24px; flex-wrap: wrap; }
+.gfoot .muted { font-size: 11px; flex: 1 1 auto; }
+.gcard.newcard > button.open .gthumb { animation: none; display: grid; place-items: center; font-size: 34px; color: var(--accent); border: 1px dashed var(--line-2); background: transparent; }
+.gnew { display: grid; gap: 8px; max-width: 80ch; margin: 0 0 18px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 
 /* ---------- full-screen overlays: compare, reference picker */
 .overlay { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; z-index: 30; }
@@ -233,8 +249,7 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
 <div class="app" id="app">
   <header class="top gut" id="top">
     <div class="mark">HAI<span>·FX</span></div>
-    <select class="fxname" id="fxName" aria-label="Effect"></select>
-    <button class="btn small" id="newBtn" title="Start a new effect">New</button>
+    <button class="fxname" id="fxBtn" title="All effects" aria-label="Open the gallery of effects"><span class="gi" aria-hidden="true">▦</span><span id="fxBtnName">Effects</span></button>
     <span class="pill" id="verPill"><span class="dot"></span><span>Loading…</span></span>
     <div class="spacer"></div>
     <button class="ibtn" id="undoBtn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
@@ -956,30 +971,33 @@ function effectSettings(body) {
   sec.append(h('div', { class: 'param' }, h('label', { class: S.base && S.base.seed !== S.cur.seed ? 'changed' : '', text: 'Random seed' }),
     h('div', { class: 'wide' }, h('span', { class: 'mono', text: String(S.cur.seed) }), h('button', { class: 'btn small', onclick: () => { S.cur.seed = Math.floor(Math.random() * 9999) + 1; edited(); } }, 'Reroll'))));
   sec.append(h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn small', onclick: downloadEngines }, 'Download for Godot, Defold + other engines'), h('button', { class: 'btn small', onclick: download }, 'Sprite sheets only'), h('button', { class: 'btn small', onclick: recordVideo }, 'Preview video')));
-  const zone = h('div', { class: 'danger-zone row' });
-  const ask = () => {
-    zone.textContent = '';
-    zone.append(h('span', { text: `Delete "${S.cur.name || EID}" with all its versions, notes and images? This can't be undone.` }),
-      h('button', { class: 'btn small danger', onclick: deleteEffect }, 'Delete it'), h('button', { class: 'btn small ghost', onclick: () => { zone.textContent = ''; zone.append(delBtn); } }, 'Keep it'));
-  };
-  const delBtn = h('button', { class: 'btn small danger', disabled: !S.db, onclick: ask }, 'Delete this effect');
-  zone.append(delBtn); sec.append(zone);
   body.append(sec);
 }
 async function renameEffect(name) {
   name = String(name || '').trim().slice(0, 60); if (!name || name === S.cur.name) return;
   S.cur.name = name; edited();
-  if (S.db) S.db.doc('effects/' + EID).set({ kind: 'index', name, createdAt: S.indexCreated || now(), t: now() }).catch(() => {});
+  writeIndex({ name });
 }
-async function deleteEffect() {
-  if (!S.db) return;
-  clearTimeout(draftTimer); S.deleting = true;
+// The open effect's index doc (what the gallery lists). Written on rename and on the first autosave,
+// so an effect that was edited is never missing from the gallery.
+function writeIndex(patch) {
+  if (!S.db) return Promise.resolve();
+  const x = S.effects.find(e => e.id === EID) || {};
+  const doc = Object.assign({ kind: 'index', name: (S.cur && S.cur.name) || x.name || EID, createdAt: S.indexCreated || x.createdAt || now(), t: now() }, x.thumb ? { thumb: x.thumb } : {}, patch || {});
+  return S.db.doc('effects/' + EID).set(doc).catch(() => {});
+}
+// Delete an effect: every item in its collection, then its index doc. Deleting the open one goes to the gallery.
+async function deleteEffect(id) {
+  if (!S.db) return false;
+  const cur = id === EID;
+  if (cur) { clearTimeout(draftTimer); S.deleting = true; }
   try {
-    for (const id of S.allIds) await item(id).delete();
-    await S.db.doc('effects/' + EID).delete();
-  } catch (e) { S.deleting = false; toast('Could not delete: ' + (e.code || e.message)); return; }
-  const next = S.effects.filter(x => x.id !== EID).sort((a, b) => a.name.localeCompare(b.name))[0];
-  location.hash = next ? next.id : ''; location.reload();
+    const ids = cur ? S.allIds : (await S.db.collection(`effects/${id}/items`).limit(1000).get()).docs.map(d => d.id);
+    for (const x of ids) await S.db.doc(`effects/${id}/items/${x}`).delete();
+    await S.db.doc('effects/' + id).delete();
+  } catch (e) { if (cur) S.deleting = false; toast('Could not delete: ' + (e.code || e.message)); return false; }
+  if (cur) { store.set('gallery', '1'); location.hash = ''; location.reload(); }
+  return true;
 }
 function moveLayer(i, d) { const L = S.cur.layers; const j = i + d; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; edited(); }
 function dupLayer(l) { let n = 2; while (layerById(l.id + '_' + n)) n++; const c = clone(l); c.id = l.id + '_' + n; c.label = l.label + ' ' + n; S.cur.layers.splice(S.cur.layers.indexOf(l) + 1, 0, c); S.sel = c.id; edited(); }
@@ -1824,7 +1842,7 @@ function saveDraft() {
   if ((!d.length && !had) || key === S.draftKey) { S.saveState = 'saved'; updateHeader(); return Promise.resolve(); }
   const doc = { kind: 'draft', author: 'you', baseVersion: S.baseVersion, effect: eff, changes: d.slice(0, 200), t: now() };
   S.saveState = 'saving';
-  draftBusy = item('draft').set(doc).then(() => { S.draft = doc; S.draftKey = key; S.saveState = 'saved'; }, () => { S.saveState = 'failed'; })
+  draftBusy = item('draft').set(doc).then(() => { S.draft = doc; S.draftKey = key; S.saveState = 'saved'; if (S.effectsLoaded && !S.effects.some(x => x.id === EID)) return writeIndex(); }, () => { S.saveState = 'failed'; })
     .then(() => { draftBusy = null; updateHeader(); if (draftAgain) { draftAgain = false; return saveDraft(); } });
   return draftBusy;
 }
@@ -1843,7 +1861,7 @@ function updateHeader() {
   const sb = $('saveBtn'); sb.disabled = !n || !S.db; sb.textContent = n ? `Save as v${S.baseVersion + 1}` : 'Save version';
   $('modeSmooth').setAttribute('aria-pressed', String(S.cur.canvas.mode !== 'pixel'));
   $('modePixel').setAttribute('aria-pressed', String(S.cur.canvas.mode === 'pixel'));
-  if (!S.effects.length) fillEffects();
+  setFxName();
   if (!$('saveDrawer').hidden) fillSaveDrawer();
 }
 function fillSaveDrawer() {
@@ -2005,21 +2023,113 @@ document.addEventListener('keydown', e => {
 });
 
 // ------------------------------------------------------------- effects
+const setFxName = () => { $('fxBtnName').textContent = (S.cur && S.cur.name) || (S.effects.find(x => x.id === EID) || {}).name || EID; };
 function fillEffects() {
-  const sel = $('fxName'); sel.textContent = '';
-  const list = S.effects.length ? S.effects.slice() : [{ id: EID, name: (S.cur && S.cur.name) || EID }];
-  if (!list.some(x => x.id === EID)) list.unshift({ id: EID, name: (S.cur && S.cur.name) || EID });
-  list.sort((a, b) => a.name.localeCompare(b.name));
-  for (const x of list) sel.append(h('option', { value: x.id, selected: x.id === EID, text: x.name }));
-  sel.append(h('option', { value: '__new', text: 'New effect…' }));
+  setFxName();
+  if (S.overlay && S.overlay.kind === 'gallery') S.overlay.refresh();
 }
-$('fxName').onchange = e => {
-  const v = e.target.value;
-  if (v === '__new') { e.target.value = EID; return newEffect(); }
-  if (v !== EID) { e.target.disabled = true; saveDraft().then(() => { location.hash = v; location.reload(); }); }
-};
+function openEffect(id) {
+  if (id === EID) { closeOverlay(); return; }
+  saveDraft().then(() => { location.hash = id; location.reload(); });
+}
+// Thumbnails: templates carry theirs (tools/templates.mjs); an effect's lives on its index doc and is
+// rendered by the page: the open one when the gallery opens after edits, others once, from their
+// latest draft or version.
+const thumbQ = []; let thumbBusy = false;
+const thumbTried = new Set();
+function queueThumb(id, again) { if (!again && thumbTried.has(id)) return; thumbTried.add(id); if (!thumbQ.includes(id)) thumbQ.push(id); if (!thumbBusy) runThumbs(); }
+async function runThumbs() {
+  thumbBusy = true;
+  while (thumbQ.length) {
+    const id = thumbQ.shift();
+    try { await makeEffectThumb(id); } catch (e) {}
+    await new Promise(r => setTimeout(r, 20));
+  }
+  thumbBusy = false;
+}
+async function makeEffectThumb(id) {
+  let effect, sources, key;
+  if (id === EID) { if (!S.itemsLoaded) { thumbTried.delete(id); return; } effect = clean(S.cur); sources = S.sources; key = snapOf(); }
+  else {
+    const all = (await S.db.collection(`effects/${id}/items`).limit(1000).get()).docs.map(d => Object.assign({ id: d.id }, d.data()));
+    const vs = all.filter(i => i.kind === 'version').sort((a, b) => b.version - a.version), dr = all.find(i => i.kind === 'draft');
+    effect = dr && dr.effect && (!vs[0] || dr.baseVersion === vs[0].version) ? dr.effect : vs[0] && vs[0].effect;
+    if (!effect) return;
+    sources = await decodeSources(all.filter(i => i.kind === 'source' && /^data:image\//.test(i.data || '')), true);
+    key = JSON.stringify(effect);
+  }
+  const thumb = Object.assign(FX.thumbStrip(effect, { sources }), { key: hashKey(key) });
+  const x = S.effects.find(e => e.id === id);
+  if (x) x.thumb = thumb;
+  await S.db.doc('effects/' + id).set({ kind: 'index', name: (x && x.name) || effect.name || id, createdAt: (x && x.createdAt) || now(), t: (x && x.t) || now(), thumb });
+  if (S.overlay && S.overlay.kind === 'gallery') S.overlay.refresh();
+}
+const hashKey = str => { let h = 2166136261; for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
+function thumbEl(t) {
+  if (!t || !t.url) return h('div', { class: 'gthumb wait', text: 'rendering…' });
+  return h('div', { class: 'gthumb', style: `background-image:url(${t.url});background-size:${(t.n || 8) * 100}% 100%;animation-duration:${Math.max(0.4, t.dur || 1)}s`, role: 'img', 'aria-label': 'animated preview' });
+}
+function openGallery() {
+  closeOverlay(); closeComposer(); $('hlChip').hidden = true;
+  const ov = { kind: 'gallery' };
+  const body = h('div', { class: 'obody gut gal' });
+  let showNew = false, confirmDel = null;
+  // the open effect's thumbnail follows its edits
+  if (S.db && S.itemsLoaded && S.effects.some(x => x.id === EID)) {
+    const x = S.effects.find(e => e.id === EID);
+    if (!x.thumb || x.thumb.key !== hashKey(snapOf())) queueThumb(EID, true);
+  }
+  const desc = h('textarea', { class: 'tin', rows: 2, 'aria-label': 'Describe the new effect', placeholder: 'Describe it: "coin pickup sparkle", "a ring of lightning that pulses twice", "rain on a window"' });
+  const nameOf = t => { const w = t.replace(/\s+/g, ' ').trim().split(' ').slice(0, 5).join(' ').slice(0, 32); return w.charAt(0).toUpperCase() + w.slice(1); };
+  const build = h('button', { class: 'btn claude', disabled: !S.sample, title: S.sample ? '' : 'Needs the Claude app', onclick: () => {
+    const t = desc.value.trim(); if (!t) { desc.focus(); return; }
+    build.disabled = true; createEffect(nameOf(t), BLANK, {}, 'New effect: ' + t, t);
+  } }, 'Build it with Claude');
+  const newPanel = h('div', { class: 'gnew' }, desc, h('div', { class: 'row' }, build,
+    h('button', { class: 'btn', onclick: () => createEffect('Untitled', BLANK, {}, 'Blank effect') }, 'Start blank'),
+    h('span', { class: 'muted', text: 'or tap a template below' })));
+  const render = () => {
+    const y = body.scrollTop; body.textContent = '';
+    const mine = S.effects.slice().sort((a, b) => String(b.t || '').localeCompare(String(a.t || '')) || a.name.localeCompare(b.name));
+    if (!mine.some(x => x.id === EID) && !S.db) mine.unshift({ id: EID, name: (S.cur && S.cur.name) || EID });
+    const grid = h('div', { class: 'grid' });
+    grid.append(h('div', { class: 'gcard newcard' }, h('button', { class: 'open', 'aria-expanded': String(showNew), onclick: () => { showNew = !showNew; render(); if (showNew) desc.focus(); } },
+      h('div', { class: 'gthumb', text: '+' }), h('div', { class: 'gname', text: 'New effect' }))));
+    for (const x of mine) {
+      if (S.db && !x.thumb) queueThumb(x.id);
+      const foot = h('div', { class: 'gfoot' });
+      if (confirmDel === x.id) {
+        foot.append(h('span', { class: 'muted', text: 'Delete with all its versions?' }),
+          h('button', { class: 'btn small danger', onclick: async e => { e.target.disabled = true; if (await deleteEffect(x.id)) { S.effects = S.effects.filter(y => y.id !== x.id); confirmDel = null; render(); } } }, 'Delete'),
+          h('button', { class: 'btn small ghost', onclick: () => { confirmDel = null; render(); } }, 'Keep'));
+      } else {
+        foot.append(h('span', { class: 'muted', text: x.id === EID ? 'open now' : '' }),
+          h('button', { class: 'btn small ghost danger', disabled: !S.db, 'aria-label': 'Delete ' + x.name, onclick: () => { confirmDel = x.id; render(); } }, 'Delete'));
+      }
+      grid.append(h('div', { class: 'gcard' + (x.id === EID ? ' cur' : '') },
+        h('button', { class: 'open', title: 'Open ' + x.name, onclick: () => openEffect(x.id) }, thumbEl(x.id === EID && !x.thumb && !S.db ? null : x.thumb), h('div', { class: 'gname', text: x.name })), foot));
+    }
+    body.append(h('h4', { text: 'Your effects' }));
+    if (showNew) body.append(newPanel);
+    body.append(grid, h('h4', { text: 'Start from a template' }));
+    const tg = h('div', { class: 'grid' });
+    S.templates.forEach(t => tg.append(h('div', { class: 'gcard' },
+      h('button', { class: 'open', title: 'New effect from ' + t.name, onclick: e => { if (!S.db) { toast('Creating effects needs the Claude app.'); return; } e.currentTarget.disabled = true; createEffect(t.name, t.effect, t.sources, 'From template: ' + t.name, '', t.thumb); } },
+        thumbEl(t.thumb), h('div', { class: 'gname', text: t.name })))));
+    body.append(tg);
+    body.scrollTop = y;
+  };
+  const node = h('div', { class: 'overlay', role: 'dialog', 'aria-label': 'Effects' },
+    h('div', { class: 'ohead gut' }, h('h3', { text: 'Effects' }), h('div', { class: 'spacer' }),
+      HASH[0] ? h('button', { class: 'btn ghost', onclick: closeOverlay }, 'Back to ' + (((S.cur && S.cur.name) || EID).slice(0, 24))) : null),
+    body);
+  document.body.append(node);
+  ov.node = node; ov.refresh = render; S.overlay = ov; renderChoiceBar();
+  render();
+}
+$('fxBtn').onclick = openGallery;
 const BLANK = { canvas: { size: 128, pixelSize: 48, fps: 30, frames: 24, loop: false }, palette: { white: '#ffffff', hot: '#ffd35c', mid: '#e8431a', deep: '#0b3d5c' }, layers: [] };
-async function createEffect(name, effect, sources, message, ask) {
+async function createEffect(name, effect, sources, message, ask, thumb) {
   await saveDraft();
   let id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'effect';
   if (id === EID || S.effects.some(x => x.id === id)) id += '-' + Date.now().toString(36).slice(-4);
@@ -2028,32 +2138,10 @@ async function createEffect(name, effect, sources, message, ask) {
   try {
     for (const [sid, v] of Object.entries(sources || {})) await S.db.doc(`${col}/src-${sid}`).set(Object.assign({ kind: 'source', sid, name: sid, createdAt: at, t: at, author: 'you' }, typeof v === 'string' ? { data: v } : v));
     await S.db.doc(`${col}/v0001`).set({ kind: 'version', version: 1, effect, savedBy: 'you', message, savedAt: at, t: at, changes: [] });
-    await S.db.doc(`effects/${id}`).set({ kind: 'index', name, createdAt: at, t: at });
+    await S.db.doc(`effects/${id}`).set(Object.assign({ kind: 'index', name, createdAt: at, t: at }, thumb ? { thumb } : {}));
     location.hash = id + (ask ? '?ask=' + encodeURIComponent(ask) : ''); location.reload();
   } catch (e) { toast('Could not create the effect: ' + (e.code || e.message)); }
 }
-async function newEffect() {
-  if (!S.db) { toast('Creating effects needs the Claude app.'); return; }
-  const all = {}; for (const t of S.templates) Object.assign(all, t.sources || {});
-  const srcMap = await decodeSources(Object.entries(all).map(([sid, v]) => (typeof v === 'string' ? { sid, data: v, name: sid } : Object.assign({ sid, name: sid }, v))), true);
-  const desc = h('textarea', { class: 'tin', rows: 2, 'aria-label': 'Describe the new effect', placeholder: 'Describe it: "coin pickup sparkle", "a ring of lightning that pulses twice", "rain on a window"' });
-  const nameOf = t => { const w = t.replace(/\s+/g, ' ').trim().split(' ').slice(0, 5).join(' ').slice(0, 32); return w.charAt(0).toUpperCase() + w.slice(1); };
-  const build = h('button', { class: 'btn claude', disabled: !S.sample, title: S.sample ? '' : 'Needs the Claude app', onclick: () => {
-    const t = desc.value.trim(); if (!t) { desc.focus(); return; }
-    build.disabled = true; createEffect(nameOf(t), BLANK, {}, 'New effect: ' + t, t);
-  } }, 'Build it with Claude');
-  const blank = h('button', { class: 'btn', onclick: () => createEffect('Untitled', BLANK, {}, 'Blank effect') }, 'Start blank');
-  openCompare({
-    title: 'New effect', question: '',
-    extra: h('div', { class: 'newfx' }, desc, h('div', { class: 'row' }, build, blank, h('span', { class: 'muted', text: 'or start from a template:' }))),
-    options: S.templates.map((t, i) => ({ key: String(i + 1), label: t.name, effect: FX.normalizeEffect(t.effect), srcMap })),
-    onPick: async cell => {
-      const t = cell && S.templates[+cell.key - 1];
-      if (t) await createEffect(t.name, t.effect, t.sources, 'From template: ' + t.name);
-    },
-  });
-}
-$('newBtn').onclick = newEffect;
 
 // ------------------------------------------------------------------ boot
 function banner(content) { const b = $('banner'); b.textContent = ''; if (!content) { b.hidden = true; return; } b.append(...[].concat(content)); b.hidden = false; }
@@ -2067,6 +2155,7 @@ async function boot() {
   S.base = FX.normalizeEffect(starter); S.cur = FX.normalizeEffect(starter); S.baseVersion = 0;
   fillBgSelect(); renderTabs(); updateHeader(); layoutStage(); rerender();
   requestAnimationFrame(tick);
+  if (!HASH[0] || store.get('gallery')) { store.set('gallery', null); openGallery(); }
 
   const use = n => (window.claude && window.claude.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null));
   const [db, assets, downloads, comments, sample] = await Promise.all([use('db'), use('assets'), use('downloads'), use('comments'), use('sample')]);
@@ -2078,7 +2167,8 @@ async function boot() {
   const loading = setTimeout(() => banner(h('span', { text: 'Still connecting to saved versions. Showing the starting point until they load.' })), 10000);
   let seenReply = store.get('reply.' + EID) || '';
   db.collection('effects').limit(500).onSnapshot(q => {
-    S.effects = q.docs.map(d => { const x = d.data(); if (d.id === EID) S.indexCreated = x.createdAt; return { id: d.id, name: x.name || (x.effect && x.effect.name) || d.id }; });
+    S.effects = q.docs.map(d => { const x = d.data(); if (d.id === EID) S.indexCreated = x.createdAt; return { id: d.id, name: x.name || (x.effect && x.effect.name) || d.id, t: x.t, createdAt: x.createdAt, thumb: x.thumb && x.thumb.url ? x.thumb : null }; });
+    S.effectsLoaded = true;
     fillEffects();
   }, () => {});
   db.collection(ITEMS).limit(1000).onSnapshot(q => {
@@ -2138,6 +2228,7 @@ async function boot() {
           h('button', { class: 'btn small primary', onclick: () => { take(); banner(null); } }, 'Keep working on my edits'),
           h('button', { class: 'btn small', onclick: () => { banner(null); saveDraft(); } }, `Use v${S.baseVersion}`)]);
       }
+      if (S.overlay && S.overlay.kind === 'gallery') S.overlay.refresh();
       if (PENDING_ASK && S.sample) { $('askText').value = PENDING_ASK; PENDING_ASK = ''; try { history.replaceState(null, '', '#' + EID); } catch (e) {} setTimeout(runAsk, 50); }
     }
     renderTabs(); drawPins(); renderChoiceBar(); renderAskNotice();

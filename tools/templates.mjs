@@ -23,9 +23,18 @@ for (const id of ids) {
   for (const l of effect.layers || []) for (const v of Object.values(l.params || {})) if (typeof v === 'string' && all[v]) used.add(v);
   templates.push({ id, name: effect.name || id, effect, sources: Object.fromEntries([...used].map(k => [k, typeof all[k] === 'string' ? all[k] : { data: all[k].url, cols: all[k].cols, rows: all[k].rows, frames: all[k].frames }])) });
 }
-fs.writeFileSync(path.join(ROOT, 'studio', 'templates.json'), JSON.stringify(templates));
-
+// gallery thumbnails (8-frame strips) are rendered here once, so the Studio's gallery opens instantly;
+// templates skipped by --only keep the thumbnail they had
+const TJ = path.join(ROOT, 'studio', 'templates.json');
+const oldThumbs = Object.fromEntries((fs.existsSync(TJ) ? JSON.parse(fs.readFileSync(TJ, 'utf8')) : []).map(t => [t.id, t.thumb]));
 const E = await openEngine({ pages: 1 });
+for (const t of templates) {
+  if (only.length && !only.includes(t.id)) { t.thumb = oldThumbs[t.id]; continue; }
+  await E.setSources(t.sources);
+  t.thumb = await E.call('thumbStrip', t.effect, {});
+}
+fs.writeFileSync(TJ, JSON.stringify(templates));
+
 const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 let html = '', lines = [];
 for (const t of templates) {

@@ -49,16 +49,21 @@ the engines). It catches regressions that single-effect checks miss.
   `core/`) and `templates.json` (from `studio/`). The artifact's security policy blocks `fetch()` of
   `data:` URLs: decode images through `<img>` (sprites were invisible in the Studio until v8).
   Capabilities: `db`, `assets`, `downloads`, `comments` (Send to Claude), `sample` (Ask Claude).
-  Open a given effect with `#<effect-id>` (`#<id>?ask=<text>` runs that ask once it loads). **New**
-  in the header: describe it (creates a blank effect and in-page Claude builds it), start blank, or
-  pick a template. Layout is built for the narrow side panel: the
+  Open a given effect with `#<effect-id>` (`#<id>?ask=<text>` runs that ask once it loads). The
+  **Gallery** (header button with the effect's name; opens by itself with no `#id`) lists your effects
+  as animated thumbnails (open, Delete with a confirm), a **New effect** card (describe it: in-page
+  Claude builds it; or start blank) and every template (tap = new effect from it). Thumbnails are
+  8-frame strips from `FX.thumbStrip`: templates carry theirs in `templates.json`; an effect's lives on
+  its index doc `effects/<id>` (`thumb: {url, n, dur, key}`), rendered by the page (the open effect
+  when the gallery opens after edits, others once). The first autosave writes the index doc, so an
+  edited effect is always listed. Layout is built for the narrow side panel: the
   preview stays pinned while controls scroll, and all six tabs (Edit, Colors, Choices, Notes,
   Images, History) fit without scrolling sideways.
   Artist-facing rules (from the artist): American spelling ("color"); no measurement UI (metrics,
   checks and budgets are for Claude: Ask's prompt, rounds, tools); nothing is lost by navigating
   (autosave) and deleting is the way out. Edit tab: a folded **Effect** panel (name, frames, frame
-  rate, resolution, loop/tile, seed, downloads, **Delete this effect** = every item plus the index
-  doc), then layers. Selecting a layer **highlights** its pixels on the stage (the effect is also
+  rate, resolution, pixel colors, loop/tile, seed, downloads), then layers. Deleting an effect (in the
+  Gallery) removes every item plus the index doc. Selecting a layer **highlights** its pixels on the stage (the effect is also
   rendered without that layer; what differs on screen is the layer's part), and blends are named
   for what they do: **glow** (`add`), **paint** (`normal`), **rework** (`replace`). **Undo/redo**
   (header, Ctrl+Z / Ctrl+Shift+Z): every committed edit is a step, 60 kept per visit. **History**:

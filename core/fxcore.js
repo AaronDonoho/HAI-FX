@@ -785,6 +785,22 @@
     return { size, data: img, layers };
   }
 
+  // An n-frame strip (JPEG data URL, one row of square cells) for animated gallery thumbnails.
+  // Browser only (uses a canvas). The Studio and tools/templates.mjs share it.
+  function thumbStrip(effectIn, opts) {
+    opts = opts || {};
+    const e = Object.assign(normalizeEffect(effectIn), { __norm: true }), n = opts.n || 8, cell = opts.cell || 72, F = e.canvas.frames;
+    const cv = document.createElement('canvas'); cv.width = cell * n; cv.height = cell;
+    const g = cv.getContext('2d'); g.imageSmoothingEnabled = e.canvas.mode !== 'pixel';
+    const tmp = document.createElement('canvas');
+    for (let k = 0; k < n; k++) {
+      const r = renderFrame(e, Math.floor((k * F) / n), { sources: opts.sources, bg: opts.bg || '#14121a' });
+      tmp.width = tmp.height = r.size; tmp.getContext('2d').putImageData(new ImageData(r.data, r.size, r.size), 0, 0);
+      g.drawImage(tmp, k * cell, 0, cell, cell);
+    }
+    return { url: cv.toDataURL('image/jpeg', 0.72), n, dur: +(F / e.canvas.fps).toFixed(3) };
+  }
+
   function toStraight8(prem) {
     const img = new Uint8ClampedArray(prem.length);
     for (let i = 0; i < prem.length; i += 4) {
@@ -1230,7 +1246,7 @@
   }
 
   return {
-    EASE, TYPES, ease, paramSpec, normalizeEffect, findSeams, registerType, evaluate, catalog, renderLayers, renderFrame, flatten, exportPasses, passGroups, renderPassFrame,
+    EASE, TYPES, ease, paramSpec, normalizeEffect, findSeams, registerType, evaluate, catalog, renderLayers, renderFrame, thumbStrip, flatten, exportPasses, passGroups, renderPassFrame,
     attribute, measure, evaluateChecks, metricValue, describeImage, compareDescriptors, diff, applyPatch, hexToRgb, rgbToHex, lum,
   };
 });
