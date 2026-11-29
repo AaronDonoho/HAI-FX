@@ -210,8 +210,18 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
 .gname { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gfoot { display: flex; gap: 6px; align-items: center; min-height: 24px; flex-wrap: wrap; }
 .gfoot .muted { font-size: 11px; flex: 1 1 auto; }
-.gcard.newcard > button.open .gthumb { animation: none; display: grid; place-items: center; font-size: 34px; color: var(--accent); border: 1px dashed var(--line-2); background: transparent; }
+.gcard.newcard > button.open .gthumb { aspect-ratio: auto; height: 44px; animation: none; display: grid; place-items: center; font-size: 26px; color: var(--accent); border: 1px dashed var(--line-2); background: transparent; }
 .gnew { display: grid; gap: 8px; max-width: 80ch; margin: 0 0 18px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.ggroup { margin: 4px 0 18px; padding-top: 10px; border-top: 1px solid var(--line); }
+.ghead { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+.ghead h4, .gother { margin: 0; font-size: 14px; }
+.ghead h4 { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gother { padding-top: 10px; margin-bottom: 8px; border-top: 1px solid var(--line); }
+.gdir { margin: 0 0 10px; color: var(--muted); font-size: 12.5px; max-width: 80ch; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.gsw { display: inline-flex; gap: 2px; flex-wrap: wrap; }
+.gsw span { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line-2); }
+.gcols { display: flex; flex-wrap: wrap; gap: 6px; }
+.gfoot select.tin { flex: 1 1 100%; min-width: 0; }
 
 /* ---------- full-screen overlays: compare, reference picker */
 .overlay { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; z-index: 30; }
@@ -354,7 +364,7 @@ const S = {
   notes: [], proposals: [], refs: [], versions: [],
   db: null, assets: null, downloads: null, comments: null, sample: null, remotePending: null,
   composer: null, hotNote: null, overlay: null, saving: false, asking: null, propsLoaded: false,
-  sources: {}, sourceItems: [], templates: [], effects: [], allIds: [],
+  sources: {}, sourceItems: [], templates: [], effects: [], groups: [], allIds: [],
   undo: [], redo: [], snap: undefined, hl: true, hlCache: { gen: 0, size: 128, groups: [], frames: [] }, hlMasks: {},
 };
 const store = {
@@ -952,6 +962,12 @@ function effectSettings(body) {
   const sec = h('details', { class: 'sec', open: S.effOpen || !S.cur.layers.length, ontoggle: e => { S.effOpen = e.target.open; } },
     h('summary', {}, 'Effect', h('span', { class: 'mono', text: `${px}×${px} px · ${c.frames} frames · ${c.fps} fps · ${(c.frames / c.fps).toFixed(2)} s` })));
   sec.append(h('div', { class: 'param' }, h('label', { text: 'Name' }), h('div', { class: 'wide' }, h('input', { class: 'tin', value: S.cur.name || '', 'aria-label': 'Effect name', onchange: e => renameEffect(e.target.value) }))));
+  if (S.db && S.groupsLoaded) {
+    const g = groupOf(EID);
+    sec.append(h('div', { class: 'param' }, h('label', { text: 'Group' }), h('div', { class: 'wide' }, h('select', { class: 'tin', 'aria-label': 'Group', onchange: e => { if (e.target.value === '+') openGallery({ newGroup: true }); else setGroup(EID, e.target.value); } },
+      h('option', { value: '', text: 'None', selected: !g }), S.groups.map(x => h('option', { value: x.id, text: x.name, selected: !!g && g.id === x.id })), h('option', { value: '+', text: 'New group…' })))));
+    if (g && g.direction) sec.append(h('p', { class: 'gdir', style: 'margin:2px 0 8px', text: g.direction }));
+  }
   const specs = [
     { key: 'frames', label: 'Frames', type: 'int', min: 4, max: 96, step: 1 },
     { key: 'fps', label: 'Frame rate', type: 'int', min: 6, max: 60, step: 1, help: 'Frames per second.' },
@@ -982,7 +998,7 @@ async function renameEffect(name) {
 function writeIndex(patch) {
   if (!S.db) return Promise.resolve();
   const x = S.effects.find(e => e.id === EID) || {};
-  const doc = Object.assign({ kind: 'index', name: (S.cur && S.cur.name) || x.name || EID, createdAt: S.indexCreated || x.createdAt || now(), t: now() }, x.thumb ? { thumb: x.thumb } : {}, patch || {});
+  const doc = Object.assign({ kind: 'index', name: (S.cur && S.cur.name) || x.name || EID, createdAt: S.indexCreated || x.createdAt || now(), t: now() }, x.thumb ? { thumb: x.thumb } : {}, x.group ? { group: x.group } : {}, patch || {});
   return S.db.doc('effects/' + EID).set(doc).catch(() => {});
 }
 // Delete an effect: every item in its collection, then its index doc. Deleting the open one goes to the gallery.
@@ -1022,6 +1038,18 @@ function tabColors(body) {
   }
   body.append(h('div', { class: 'sec' }, h('h3', { text: 'Palette' }),
     pal, h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn small', onclick: () => { let n = 1; while (S.cur.palette['c' + n]) n++; S.cur.palette['c' + n] = '#ffffff'; edited(); } }, 'Add color'))));
+  // the group's shared colors: pull them in (same-named slots take the group's value, missing ones are added), or push these up
+  const g = groupOf(EID);
+  if (g) {
+    const gc = g.colors, n = Object.keys(gc).length;
+    const behind = Object.entries(gc).some(([k, v]) => S.cur.palette[k] !== v);
+    const same = !behind && Object.keys(S.cur.palette).length === n;
+    body.append(h('div', { class: 'sec' }, h('h3', { text: 'Colors of ' + g.name }),
+      n ? h('div', { class: 'gsw', style: 'gap:4px' }, Object.entries(gc).map(([k, v]) => h('span', { title: k + ' ' + v, style: 'background:' + v + ';width:22px;height:22px' }))) : null,
+      h('div', { class: 'row', style: 'margin-top:8px' },
+        n && behind ? h('button', { class: 'btn small primary', onclick: () => { Object.assign(S.cur.palette, gc); edited(); } }, 'Use the group colors') : null,
+        same ? null : h('button', { class: 'btn small', onclick: () => groupDoc(g, { colors: Object.assign({}, S.cur.palette) }).then(() => toast(g.name + ' now uses these colors')) }, n ? 'Make these the group colors' : 'Use these as the group colors'))));
+  }
 }
 function setSlot(name, val) {
   let v = String(val).trim(); if (!v.startsWith('#')) v = '#' + v;
@@ -1605,6 +1633,7 @@ function askPrompt(ask) {
       '. A seam drawn by a sprite-based layer at a fixed place in its sprite comes from the sprite\'s own pixels: no setting removes it; say so in "cannot", naming the sprite and its row or column, and give options that soften it meanwhile if any.' : '',
     (() => { const open = S.notes.filter(n => n.kind !== 'ask' && n.status === 'open').slice(0, 8); return open.length ? 'The artist\'s open notes, pinned on frames: ' + open.map(n => `"${String(n.text || n.tags || '').slice(0, 140)}" at frame ${n.frame}, pixel (${Math.round(n.x)}, ${Math.round(n.y)}) of ${n.size}${n.layer ? ', on layer ' + n.layer : ''}${n.hits && n.hits.length ? ' (drawn by ' + n.hits.map(x => `${x.id} ${Math.round(x.share * 100)}%`).join(', ') + ')' : ''}`).join('; ') : ''; })(),
     'The artist asks: ' + JSON.stringify(ask),
+    groupPrompt(),
     S.askSees ? S.askSees : '',
     e.layers.length ? '' : 'The effect is empty: build it from scratch with added layers.',
     'Give three different ways to do it, from conservative to bold. You may change parameters, add layers of any type above (e.g. sparks with negative gravity for rising particles), remove layers, and reorder them (e.g. move a layer to the bottom to make it a background). Layers can be confined to an area and gpu layers wrapped around a circle. When no layer type draws the shape or motion asked for, write a custom shader layer (type "shader", rules above): that is how new looks get made here, so do it rather than settle for a weak approximation; name its sliders in params.names.',
@@ -1650,6 +1679,8 @@ async function askOnce(ask, started, ctl, awake) {
       if (ref && ref.thumb && lim.images.maxCount > 1) imgs.push(dataUrlBlob(ref.thumb));
       opt.images = imgs.filter(Boolean);
       S.askSees = 'Image 1 shows the effect as it is now: frames 0, 1/4, 1/2 and 3/4 of the way through, left to right, over black.' + (opt.images.length > 1 ? ' Image 2 is the artist\'s reference: ' + JSON.stringify(refName(ref)) + '.' : '');
+      const g = groupOf(EID), gs = g && (!lim.images.maxCount || lim.images.maxCount > opt.images.length) ? await groupSheet(g).catch(() => null) : null;
+      if (gs) { opt.images.push(gs.blob); S.askSees += ' Image ' + opt.images.length + ' shows the other effects in its group (' + gs.names.join(', ') + '), one row each, four moments left to right: match their look.'; }
     } catch (e) { delete opt.images; }
   }
   const prompt = askPrompt(ask);
@@ -2052,18 +2083,27 @@ async function makeEffectThumb(id) {
   let effect, sources, key;
   if (id === EID) { if (!S.itemsLoaded) { thumbTried.delete(id); return; } effect = clean(S.cur); sources = S.sources; key = snapOf(); }
   else {
-    const all = (await S.db.collection(`effects/${id}/items`).limit(1000).get()).docs.map(d => Object.assign({ id: d.id }, d.data()));
-    const vs = all.filter(i => i.kind === 'version').sort((a, b) => b.version - a.version), dr = all.find(i => i.kind === 'draft');
-    effect = dr && dr.effect && (!vs[0] || dr.baseVersion === vs[0].version) ? dr.effect : vs[0] && vs[0].effect;
-    if (!effect) return;
-    sources = await decodeSources(all.filter(i => i.kind === 'source' && /^data:image\//.test(i.data || '')), true);
-    key = JSON.stringify(effect);
+    const got = await loadEffectOf(id);
+    if (!got.effect || got.shipped) return;
+    effect = got.effect; key = JSON.stringify(effect);
+    sources = await decodeSources(got.items, true);
   }
   const thumb = Object.assign(FX.thumbStrip(effect, { sources }), { key: hashKey(key) });
   const x = S.effects.find(e => e.id === id);
   if (x) x.thumb = thumb;
-  await S.db.doc('effects/' + id).set({ kind: 'index', name: (x && x.name) || effect.name || id, createdAt: (x && x.createdAt) || now(), t: (x && x.t) || now(), thumb });
+  await S.db.doc('effects/' + id).set(Object.assign({ kind: 'index', name: (x && x.name) || effect.name || id, createdAt: (x && x.createdAt) || now(), t: (x && x.t) || now(), thumb }, x && x.group ? { group: x.group } : {}));
   if (S.overlay && S.overlay.kind === 'gallery') S.overlay.refresh();
+}
+// Another effect as it is now: its draft (when on the newest version) or newest version, with its sprite
+// items; an effect that shipped with the Studio and has no versions yet is its template.
+async function loadEffectOf(id) {
+  const all = S.db ? (await S.db.collection(`effects/${id}/items`).limit(1000).get()).docs.map(d => Object.assign({ id: d.id }, d.data())) : [];
+  const vs = all.filter(i => i.kind === 'version').sort((a, b) => b.version - a.version), dr = all.find(i => i.kind === 'draft');
+  const effect = dr && dr.effect && (!vs[0] || dr.baseVersion === vs[0].version) ? dr.effect : vs[0] && vs[0].effect;
+  const items = all.filter(i => i.kind === 'source' && /^data:image\//.test(i.data || ''));
+  const tpl = S.templates.find(t => t.id === id);
+  if (!effect && tpl) return { effect: tpl.effect, items: [], tplSources: tpl.sources || {}, shipped: true };
+  return { effect, items };
 }
 const hashKey = str => { let h = 2166136261; for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
 function thumbEl(t) {
@@ -2087,72 +2127,141 @@ async function copyEffect(x) {
   const srcOf = items => Object.fromEntries(items.map(i => [i.sid || i.id, { data: i.data, name: i.name, cols: i.cols, rows: i.rows, frames: i.frames }]));
   if (x.id === EID) { effect = clean(S.cur); sources = srcOf(S.sourceItems); if (!S.sourceItems.length && x.tpl) sources = x.tpl.sources || {}; }
   else if (x.tpl) { effect = x.tpl.effect; sources = x.tpl.sources || {}; }
-  else {
-    const all = (await S.db.collection(`effects/${x.id}/items`).limit(1000).get()).docs.map(d => Object.assign({ id: d.id }, d.data()));
-    const vs = all.filter(i => i.kind === 'version').sort((a, b) => b.version - a.version), dr = all.find(i => i.kind === 'draft');
-    effect = dr && dr.effect && (!vs[0] || dr.baseVersion === vs[0].version) ? dr.effect : vs[0] && vs[0].effect;
-    sources = srcOf(all.filter(i => i.kind === 'source' && /^data:image\//.test(i.data || '')));
-  }
+  else { const got = await loadEffectOf(x.id); effect = got.effect; sources = got.shipped ? got.tplSources : srcOf(got.items); }
   if (!effect) { toast('Nothing to copy yet.'); return; }
   for (const v of Object.values(sources)) if (v && typeof v === 'object') for (const k of Object.keys(v)) if (v[k] === undefined) delete v[k];
-  await createEffect(x.name + ' copy', effect, sources, 'Copy of ' + x.name, '', x.thumb);
+  await createEffect(x.name + ' copy', effect, sources, 'Copy of ' + x.name, '', x.thumb, x.group);
 }
-function openGallery() {
+function openGallery(o) {
+  o = o || {};
   closeOverlay(); closeComposer(); $('hlChip').hidden = true;
   const ov = { kind: 'gallery' };
   const body = h('div', { class: 'obody gut gal' });
-  let showNew = false, confirmDel = null;
+  const curName = () => ((S.cur && S.cur.name) || EID).slice(0, 24);
+  let showNew = false, newIn = '', confirmDel = null, moving = null, editing = null, confirmGDel = null, showNewGroup = !!o.newGroup;
   // the open effect's thumbnail follows its edits
   if (S.db && S.itemsLoaded && S.effects.some(x => x.id === EID)) {
     const x = S.effects.find(e => e.id === EID);
     if (!x.thumb || x.thumb.key !== hashKey(snapOf())) queueThumb(EID, true);
   }
+  // New effect: alone, or in a group (it starts with the group's colors and the canvas of one of its effects,
+  // and the in-page Claude builds it to the group's direction)
   const desc = h('textarea', { class: 'tin', rows: 2, 'aria-label': 'Describe the new effect', placeholder: 'Describe it: "coin pickup sparkle", "a ring of lightning that pulses twice", "rain on a window"' });
   const nameOf = t => { const w = t.replace(/\s+/g, ' ').trim().split(' ').slice(0, 5).join(' ').slice(0, 32); return w.charAt(0).toUpperCase() + w.slice(1); };
-  const build = h('button', { class: 'btn claude', disabled: !S.sample, title: S.sample ? '' : 'Needs the Claude app', onclick: () => {
+  const startOf = async () => { const g = S.groups.find(x => x.id === newIn); return g ? groupStart(g) : BLANK; };
+  const build = h('button', { class: 'btn claude', disabled: !S.sample, title: S.sample ? '' : 'Needs the Claude app', onclick: async () => {
     const t = desc.value.trim(); if (!t) { desc.focus(); return; }
-    build.disabled = true; createEffect(nameOf(t), BLANK, {}, 'New effect: ' + t, t);
+    build.disabled = true; createEffect(nameOf(t), await startOf(), {}, 'New effect: ' + t, t, null, newIn);
   } }, 'Build it with Claude');
   const newPanel = h('div', { class: 'gnew' }, desc, h('div', { class: 'row' }, build,
-    h('button', { class: 'btn', onclick: () => createEffect('Untitled', BLANK, {}, 'Blank effect') }, 'Start blank')));
+    h('button', { class: 'btn', onclick: async e => { e.target.disabled = true; createEffect('Untitled', await startOf(), {}, 'Blank effect', '', null, newIn); } }, 'Start blank')));
+  const toggleNew = gid => { showNew = !(showNew && newIn === gid); newIn = gid; render(); if (showNew) desc.focus(); };
+  // New group
+  const gName = h('input', { class: 'tin', 'aria-label': 'Group name', placeholder: 'Name: "Ember Knight", "Space shooter UI"' });
+  const gDir = h('textarea', { class: 'tin', rows: 3, 'aria-label': 'The group\'s direction', placeholder: 'The look they share: pixel or smooth, palette, shapes, timing. "chunky pixel art, warm embers on deep blue, snappy hits with a 2-frame windup, round puffs"' });
+  const gCols = h('input', { type: 'checkbox', checked: true }), gJoin = h('input', { type: 'checkbox', checked: true });
+  const groupPanel = () => h('div', { class: 'gnew' }, gName, gDir,
+    HASH[0] && S.cur ? h('label', { class: 'row muted', style: 'gap:6px' }, gCols, 'Start with the colors of ' + curName()) : null,
+    HASH[0] && S.cur && !groupOf(EID) ? h('label', { class: 'row muted', style: 'gap:6px' }, gJoin, 'Put ' + curName() + ' in it') : null,
+    h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: async e => {
+      if (!gName.value.trim()) { gName.focus(); return; }
+      e.target.disabled = true;
+      const g = await createGroup(gName.value, gDir.value, HASH[0] && S.cur && gCols.checked ? Object.assign({}, S.cur.palette) : {}, HASH[0] && S.cur && !groupOf(EID) && gJoin.checked ? EID : '');
+      gName.value = gDir.value = ''; showNewGroup = false; newIn = g.id; render();
+    } }, 'Create group'), h('button', { class: 'btn ghost', onclick: () => { showNewGroup = false; render(); } }, 'Cancel')));
+  const swatches = colors => h('span', { class: 'gsw' }, Object.entries(colors || {}).slice(0, 16).map(([k, v]) => h('span', { title: k + ' ' + v, style: 'background:' + v })));
+  const card = x => {
+    if (S.db && x.saved && !x.thumb) queueThumb(x.id);
+    const foot = h('div', { class: 'gfoot' });
+    if (confirmDel === x.id) {
+      foot.append(h('span', { class: 'muted', text: x.saved ? 'Delete with all its versions?' : 'Delete?' }),
+        h('button', { class: 'btn small danger', onclick: async e => { e.target.disabled = true; if (await deleteEffect(x.id)) { confirmDel = null; render(); } } }, 'Delete'),
+        h('button', { class: 'btn small ghost', onclick: () => { confirmDel = null; render(); } }, 'Keep'));
+    } else if (moving === x.id) {
+      foot.append(h('select', { class: 'tin', 'aria-label': 'Group for ' + x.name, onchange: async e => {
+        const v = e.target.value; moving = null;
+        if (v === '+') { showNewGroup = true; render(); gName.focus(); return; }
+        await setGroup(x.id, v); render();
+      } }, h('option', { value: '', text: 'No group', selected: !x.group }), S.groups.map(g => h('option', { value: g.id, text: g.name, selected: x.group === g.id })), h('option', { value: '+', text: 'New group…' })),
+        h('button', { class: 'btn small ghost', onclick: () => { moving = null; render(); } }, 'Done'));
+    } else {
+      foot.append(h('button', { class: 'btn small ghost', disabled: !S.db, title: 'A new effect starting from this one as it is now', onclick: e => { e.target.disabled = true; copyEffect(x); } }, 'Copy'),
+        h('button', { class: 'btn small ghost', disabled: !S.db || !S.groupsLoaded, title: 'Put it in a group', onclick: () => { moving = x.id; render(); } }, 'Group'),
+        h('button', { class: 'btn small ghost danger', disabled: !S.db, 'aria-label': 'Delete ' + x.name, onclick: () => { confirmDel = x.id; render(); } }, 'Delete'));
+    }
+    return h('div', { class: 'gcard' + (x.id === EID ? ' cur' : '') },
+      h('button', { class: 'open', title: 'Open ' + x.name, onclick: () => openEffect(x.id) }, thumbEl(x.thumb), h('div', { class: 'gname', text: x.name })), foot);
+  };
+  const editPanel = g => {
+    const cols = h('div', { class: 'gcols' });
+    for (const [k, v] of Object.entries(g.colors)) cols.append(h('span', { class: 'row', style: 'gap:2px' },
+      h('input', { type: 'color', class: 'swatch', value: /^#[0-9a-f]{6}$/i.test(v) ? v : '#ff00ff', 'aria-label': k + ' color', title: k, onchange: e => groupDoc(g, { colors: Object.assign({}, g.colors, { [k]: e.target.value.toLowerCase() }) }) }),
+      h('button', { class: 'ibtn', 'aria-label': 'Remove ' + k, onclick: () => { const c = Object.assign({}, g.colors); delete c[k]; groupDoc(g, { colors: c }); } }, '×')));
+    return h('div', { class: 'gnew' },
+      h('input', { class: 'tin', value: g.name, 'aria-label': 'Group name', onchange: e => { const n = e.target.value.trim().slice(0, 60); if (n) groupDoc(g, { name: n }); } }),
+      h('textarea', { class: 'tin', rows: 3, 'aria-label': 'The group\'s direction', placeholder: gDir.placeholder, text: g.direction, onchange: e => groupDoc(g, { direction: e.target.value.trim().slice(0, 2000) }) }),
+      h('div', { class: 'muted', text: 'Group colors' }), cols,
+      h('div', { class: 'row' },
+        HASH[0] && S.cur ? h('button', { class: 'btn small', onclick: () => groupDoc(g, { colors: Object.assign({}, S.cur.palette) }) }, 'Take the colors of ' + curName()) : null,
+        h('div', { class: 'spacer' }),
+        confirmGDel === g.id
+          ? [h('span', { class: 'muted', text: 'Delete the group? Its effects stay.' }), h('button', { class: 'btn small danger', onclick: async () => { confirmGDel = editing = null; await deleteGroup(g); render(); } }, 'Delete group'), h('button', { class: 'btn small ghost', onclick: () => { confirmGDel = null; render(); } }, 'Keep')]
+          : h('button', { class: 'btn small ghost danger', onclick: () => { confirmGDel = g.id; render(); } }, 'Delete group')));
+  };
   const render = () => {
     const y = body.scrollTop; body.textContent = '';
     const list = allEffects(), hidden = S.effects.filter(x => x.hidden && S.templates.some(t => t.id === x.id));
-    const grid = h('div', { class: 'grid' });
-    grid.append(h('div', { class: 'gcard newcard' }, h('button', { class: 'open', 'aria-expanded': String(showNew), onclick: () => { showNew = !showNew; render(); if (showNew) desc.focus(); } },
-      h('div', { class: 'gthumb', text: '+' }), h('div', { class: 'gname', text: 'New effect' }))));
-    for (const x of list) {
-      if (S.db && x.saved && !x.thumb) queueThumb(x.id);
-      const foot = h('div', { class: 'gfoot' });
-      if (confirmDel === x.id) {
-        foot.append(h('span', { class: 'muted', text: x.saved ? 'Delete with all its versions?' : 'Delete?' }),
-          h('button', { class: 'btn small danger', onclick: async e => { e.target.disabled = true; if (await deleteEffect(x.id)) { confirmDel = null; render(); } } }, 'Delete'),
-          h('button', { class: 'btn small ghost', onclick: () => { confirmDel = null; render(); } }, 'Keep'));
-      } else {
-        foot.append(h('span', { class: 'muted', text: x.id === EID ? 'open now' : '' }),
-          h('button', { class: 'btn small ghost', disabled: !S.db, title: 'A new effect starting from this one as it is now', onclick: e => { e.target.disabled = true; copyEffect(x); } }, 'Copy'),
-          h('button', { class: 'btn small ghost danger', disabled: !S.db, 'aria-label': 'Delete ' + x.name, onclick: () => { confirmDel = x.id; render(); } }, 'Delete'));
-      }
-      grid.append(h('div', { class: 'gcard' + (x.id === EID ? ' cur' : '') },
-        h('button', { class: 'open', title: 'Open ' + x.name, onclick: () => openEffect(x.id) }, thumbEl(x.thumb), h('div', { class: 'gname', text: x.name })), foot));
+    const top = h('div', { class: 'grid' });
+    const bigCard = (label, on, open) => h('div', { class: 'gcard newcard' }, h('button', { class: 'open', 'aria-expanded': String(open), onclick: on }, h('div', { class: 'gthumb', text: '+' }), h('div', { class: 'gname', text: label })));
+    top.append(bigCard('New effect', () => toggleNew(''), showNew && !newIn));
+    if (S.db) top.append(bigCard('New group', () => { showNewGroup = !showNewGroup; render(); if (showNewGroup) gName.focus(); }, showNewGroup));
+    body.append(top);
+    if (showNew && !newIn) body.append(newPanel);
+    if (showNewGroup) body.append(groupPanel());
+    // groups, most recently active first; each lists its effects
+    const tg = g => [g.t || '', ...list.filter(x => x.group === g.id).map(x => x.t || '')].sort().pop();
+    for (const g of [...S.groups].sort((a, b) => String(tg(b)).localeCompare(String(tg(a))))) {
+      const mem = list.filter(x => x.group === g.id);
+      const sec = h('section', { class: 'ggroup', 'aria-label': g.name },
+        h('div', { class: 'ghead' }, h('h4', { text: g.name }), swatches(g.colors),
+          h('button', { class: 'btn small', 'aria-expanded': String(showNew && newIn === g.id), onclick: () => toggleNew(g.id) }, 'New effect'),
+          h('button', { class: 'btn small ghost', 'aria-expanded': String(editing === g.id), onclick: () => { editing = editing === g.id ? null : g.id; confirmGDel = null; render(); } }, editing === g.id ? 'Done' : 'Edit')),
+        g.direction && editing !== g.id ? h('p', { class: 'gdir', text: g.direction }) : null,
+        editing === g.id ? editPanel(g) : null,
+        showNew && newIn === g.id ? newPanel : null);
+      const grid = h('div', { class: 'grid' }, mem.map(card));
+      if (!mem.length) grid.append(h('p', { class: 'muted', text: 'Make one here, or use Group on any effect below.' }));
+      sec.append(grid); body.append(sec);
     }
-    if (showNew) body.append(newPanel);
-    body.append(grid);
+    const rest = list.filter(x => !x.group || !S.groups.some(g => g.id === x.group));
+    if (S.groups.length) body.append(h('h4', { class: 'gother', text: 'Not in a group' }));
+    body.append(h('div', { class: 'grid' }, rest.map(card)));
     if (hidden.length) body.append(h('button', { class: 'btn small ghost', onclick: async e => { e.target.disabled = true; for (const x of hidden) await S.db.doc('effects/' + x.id).delete().catch(() => {}); } },
       `Bring back ${hidden.length} deleted effect${hidden.length > 1 ? 's' : ''} that came with the Studio`));
     body.scrollTop = y;
   };
   const node = h('div', { class: 'overlay', role: 'dialog', 'aria-label': 'Effects' },
     h('div', { class: 'ohead gut' }, h('h3', { text: 'Effects' }), h('div', { class: 'spacer' }),
-      HASH[0] ? h('button', { class: 'btn ghost', onclick: closeOverlay }, 'Back to ' + (((S.cur && S.cur.name) || EID).slice(0, 24))) : null),
+      HASH[0] ? h('button', { class: 'btn ghost', onclick: closeOverlay }, 'Back to ' + curName()) : null),
     body);
   document.body.append(node);
   ov.node = node; ov.refresh = render; S.overlay = ov; renderChoiceBar();
   render();
 }
-$('fxBtn').onclick = openGallery;
+// A new effect in a group starts from the group's colors and the canvas (sizes, pixel mode, frame rate) of its newest effect.
+async function groupStart(g) {
+  const e = clone(BLANK);
+  if (Object.keys(g.colors).length) e.palette = Object.assign({}, g.colors);
+  const m = membersOf(g.id)[0];
+  if (m) try {
+    const got = m.id === EID ? { effect: clean(S.cur) } : await loadEffectOf(m.id);
+    if (got.effect) { const c = FX.normalizeEffect(got.effect).canvas; for (const k of ['size', 'pixelSize', 'fps', 'mode', 'dither', 'pixelColors', 'alphaCut']) if (c[k] !== undefined) e.canvas[k] = c[k]; }
+  } catch (err) {}
+  return e;
+}
+$('fxBtn').onclick = () => openGallery();
 const BLANK = { canvas: { size: 128, pixelSize: 48, fps: 30, frames: 24, loop: false }, palette: { white: '#ffffff', hot: '#ffd35c', mid: '#e8431a', deep: '#0b3d5c' }, layers: [] };
-async function createEffect(name, effect, sources, message, ask, thumb) {
+async function createEffect(name, effect, sources, message, ask, thumb, group) {
   await saveDraft();
   let id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'effect';
   if (id === EID || S.effects.some(x => x.id === id) || S.templates.some(t => t.id === id)) id += '-' + Date.now().toString(36).slice(-4);
@@ -2161,9 +2270,87 @@ async function createEffect(name, effect, sources, message, ask, thumb) {
   try {
     for (const [sid, v] of Object.entries(sources || {})) await S.db.doc(`${col}/src-${sid}`).set(Object.assign({ kind: 'source', sid, name: sid, createdAt: at, t: at, author: 'you' }, typeof v === 'string' ? { data: v } : v));
     await S.db.doc(`${col}/v0001`).set({ kind: 'version', version: 1, effect, savedBy: 'you', message, savedAt: at, t: at, changes: [] });
-    await S.db.doc(`effects/${id}`).set(Object.assign({ kind: 'index', name, createdAt: at, t: at }, thumb ? { thumb } : {}));
+    await S.db.doc(`effects/${id}`).set(Object.assign({ kind: 'index', name, createdAt: at, t: at }, thumb ? { thumb } : {}, group ? { group } : {}));
     location.hash = id + (ask ? '?ask=' + encodeURIComponent(ask) : ''); location.reload();
   } catch (e) { toast('Could not create the effect: ' + (e.code || e.message)); }
+}
+
+// ---------------------------------------------------------------- groups
+// A group is a set of effects that belong together (one game's hits, pickups and explosions):
+// groups/<gid> = {kind: 'group', name, direction, colors}. An effect joins one by `group: gid` on its
+// index doc. The direction and colors go to every Ask on a member (with the other members' thumbnails),
+// and the open member keeps a copy in its own items (doc `group`) so a round's dump has it.
+const groupOf = id => { const x = S.effects.find(e => e.id === id); return x && x.group ? S.groups.find(g => g.id === x.group) || null : null; };
+const membersOf = gid => allEffects().filter(x => x.group === gid);
+function groupDoc(g, patch) {
+  const d = Object.assign({ kind: 'group', name: g.name, direction: g.direction || '', colors: g.colors || {}, createdAt: g.createdAt || now(), t: now() }, patch || {});
+  return S.db.doc('groups/' + g.id).set(d).catch(e => toast('Could not save the group: ' + (e.code || e.message)));
+}
+async function createGroup(name, direction, colors, firstMember) {
+  name = String(name || '').trim().slice(0, 60) || 'New group';
+  let gid = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'group';
+  if (S.groups.some(g => g.id === gid)) gid += '-' + Date.now().toString(36).slice(-4);
+  const g = { id: gid, name, direction: String(direction || '').trim().slice(0, 2000), colors: colors || {} };
+  S.groups.push(g);
+  await groupDoc(g);
+  if (firstMember) await setGroup(firstMember, gid);
+  return g;
+}
+// Membership lives on the effect's index doc; an effect that shipped with the Studio gets one here.
+async function setGroup(id, gid) {
+  if (!S.db) return;
+  const x = S.effects.find(e => e.id === id), tpl = S.templates.find(t => t.id === id);
+  const doc = Object.assign({ kind: 'index', name: id === EID && S.cur ? S.cur.name : x ? x.name : tpl ? tpl.name : id, createdAt: (x && x.createdAt) || now(), t: now() },
+    x && x.thumb ? { thumb: x.thumb } : tpl && tpl.thumb ? { thumb: tpl.thumb } : {}, gid ? { group: gid } : {});
+  if (x) x.group = gid || ''; else S.effects.push({ id, name: doc.name, t: doc.t, createdAt: doc.createdAt, thumb: doc.thumb || null, hidden: false, group: gid || '' });
+  await S.db.doc('effects/' + id).set(doc).catch(e => toast('Could not move it: ' + (e.code || e.message)));
+  fillEffects(); syncGroupItem();
+}
+async function deleteGroup(g) {
+  for (const x of S.effects.filter(e => e.group === g.id)) await setGroup(x.id, '');
+  S.groups = S.groups.filter(y => y.id !== g.id);
+  await S.db.doc('groups/' + g.id).delete().catch(() => {});
+}
+// The open effect's copy of its group, for rounds (round.mjs prints it). Written only when it differs.
+let groupSyncT = 0;
+function syncGroupItem() {
+  clearTimeout(groupSyncT);
+  groupSyncT = setTimeout(() => {
+    if (!S.db || !S.itemsLoaded || !S.effectsLoaded || !S.groupsLoaded || S.deleting) return;
+    const g = groupOf(EID), key = g ? g.id : '';
+    if (key !== S.myGroupKey) { S.myGroupKey = key; if (S.tab === 'edit' || S.tab === 'colors') renderTabs(); }
+    const have = S.groupItem || null;
+    if (!g) { if (have) { S.groupItem = null; item('group').delete().catch(() => {}); } return; }
+    const doc = { kind: 'group', gid: g.id, name: g.name, direction: g.direction, colors: g.colors, members: membersOf(g.id).filter(x => x.id !== EID).map(x => ({ id: x.id, name: x.name })) };
+    const sig = d => JSON.stringify([d.gid, d.name, d.direction, Object.entries(d.colors || {}).sort(), (d.members || []).map(m => [m.id, m.name])]);
+    const k = sig(doc);
+    if ((have && sig(have) === k) || S.groupItemKey === k) return;
+    S.groupItemKey = k;
+    item('group').set(Object.assign(doc, { t: now() })).catch(() => { S.groupItemKey = ''; });
+  }, 400);
+}
+// Ask on a member sees the rest of the group: 4 frames of each other member's thumbnail strip, one row each.
+async function groupSheet(g) {
+  const others = membersOf(g.id).filter(x => x.id !== EID && x.thumb && x.thumb.url).slice(0, 6);
+  if (!others.length) return null;
+  const N = 96, L = 16, c = document.createElement('canvas'); c.width = N * 4; c.height = (N + L) * others.length;
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.font = '12px sans-serif'; ctx.textBaseline = 'top';
+  for (const [r, x] of others.entries()) {
+    const im = new Image(); im.src = x.thumb.url; await im.decode();
+    const n = x.thumb.n || 8, cw = im.naturalWidth / n;
+    ctx.fillStyle = '#ccc'; ctx.fillText(x.name, 4, r * (N + L) + 2);
+    for (let k = 0; k < 4; k++) ctx.drawImage(im, Math.floor(k * n / 4) * cw, 0, cw, im.naturalHeight, k * N, r * (N + L) + L, N, N);
+  }
+  return { blob: await new Promise(res => c.toBlob(b => res(b), 'image/png')), names: others.map(x => x.name) };
+}
+function groupPrompt() {
+  const g = groupOf(EID); if (!g) return '';
+  const others = membersOf(g.id).filter(x => x.id !== EID).map(x => x.name);
+  return 'This effect is one of a group of effects for the same game, "' + g.name + '", that must read as one set: the same art direction, colors, shapes, line and motion language, timing feel and level of detail.' +
+    (g.direction ? ' The group\'s direction, from the artist: ' + JSON.stringify(g.direction) + '.' : '') +
+    (Object.keys(g.colors).length ? ' Group colors: ' + JSON.stringify(g.colors) + '. Use these slot names and values (add missing ones with "palette.slot") instead of new hues, unless the artist asks otherwise.' : '') +
+    (others.length ? ' The other effects in the group: ' + others.join(', ') + '.' : '');
 }
 
 // ------------------------------------------------------------------ boot
@@ -2190,9 +2377,16 @@ async function boot() {
   const loading = setTimeout(() => banner(h('span', { text: 'Still connecting to saved versions. Showing the starting point until they load.' })), 10000);
   let seenReply = store.get('reply.' + EID) || '';
   db.collection('effects').limit(500).onSnapshot(q => {
-    S.effects = q.docs.map(d => { const x = d.data(); if (d.id === EID) S.indexCreated = x.createdAt; return { id: d.id, name: x.name || (x.effect && x.effect.name) || d.id, t: x.t, createdAt: x.createdAt, thumb: x.thumb && x.thumb.url ? x.thumb : null, hidden: !!x.hidden }; });
+    S.effects = q.docs.map(d => { const x = d.data(); if (d.id === EID) S.indexCreated = x.createdAt; return { id: d.id, name: x.name || (x.effect && x.effect.name) || d.id, t: x.t, createdAt: x.createdAt, thumb: x.thumb && x.thumb.url ? x.thumb : null, hidden: !!x.hidden, group: x.hidden ? '' : x.group || '' }; });
     S.effectsLoaded = true;
-    fillEffects();
+    fillEffects(); syncGroupItem();
+  }, () => {});
+  db.collection('groups').limit(200).onSnapshot(q => {
+    S.groups = q.docs.map(d => Object.assign({}, d.data(), { id: d.id })).filter(g => g.kind === 'group')
+      .map(g => ({ id: g.id, name: String(g.name || g.id), direction: String(g.direction || ''), colors: g.colors && typeof g.colors === 'object' ? g.colors : {}, createdAt: g.createdAt, t: g.t }));
+    S.groupsLoaded = true;
+    fillEffects(); syncGroupItem();
+    if (S.tab === 'colors' || S.tab === 'edit') renderTabs();
   }, () => {});
   db.collection(ITEMS).limit(1000).onSnapshot(q => {
     if (!q.metadata.fromCache) { clearTimeout(loading); if (!S.remotePending) banner(null); }
@@ -2214,6 +2408,7 @@ async function boot() {
     S.refs = all.filter(i => i.kind === 'ref' && ASSET_RE.test(String(i.assetId || ''))).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     S.versions = all.filter(i => i.kind === 'version').sort((a, b) => b.version - a.version);
     S.draft = all.find(i => i.kind === 'draft') || null;
+    S.groupItem = all.find(i => i.id === 'group' && i.kind === 'group') || null;
     const srcItems = all.filter(i => i.kind === 'source' && /^data:image\//.test(i.data || ''));
     if (srcItems.map(i => i.id + i.t).join() !== S.sourceItems.map(i => i.id + i.t).join()) {
       S.sourceItems = srcItems;
@@ -2252,6 +2447,7 @@ async function boot() {
           h('button', { class: 'btn small', onclick: () => { banner(null); saveDraft(); } }, `Use v${S.baseVersion}`)]);
       }
       if (S.overlay && S.overlay.kind === 'gallery') S.overlay.refresh();
+      syncGroupItem();
       if (PENDING_ASK && S.sample) { $('askText').value = PENDING_ASK; PENDING_ASK = ''; try { history.replaceState(null, '', '#' + EID); } catch (e) {} setTimeout(runAsk, 50); }
     }
     renderTabs(); drawPins(); renderChoiceBar(); renderAskNotice();

@@ -172,6 +172,9 @@ async function inspect(st, refs) {
   const lines = [];
   const who = v => (v.savedBy === 'claude' ? 'Claude' : 'artist');
   lines.push(`EFFECT ${st.eid}: current v${cur.version} by ${who(cur)} (${cur.savedAt}) "${cur.message || ''}"`);
+  // the group it belongs to (the Studio keeps a copy in the effect's items): keep the set cohesive
+  const grp = st.items.find(i => i.kind === 'group');
+  if (grp) lines.push(`GROUP ${grp.gid} "${grp.name}" with ${(grp.members || []).map(m => m.id).join(', ') || 'no other effects'}; colors ${JSON.stringify(grp.colors || {})}; direction: "${grp.direction || ''}"`);
   const lc = st.lastClaudeVersion;
   if (lc && lc.version !== cur.version) {
     const d = FX.diff(lc.effect, e);

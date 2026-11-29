@@ -60,7 +60,17 @@ the engines). It catches regressions that single-effect checks miss.
   offers to bring those back). Thumbnails are 8-frame strips from `FX.thumbStrip`: shipped effects
   carry theirs in `templates.json`; a saved effect's lives on its index doc (`thumb: {url, n, dur,
   key}`), rendered by the page (the open effect when the gallery opens after edits, others once). The first autosave writes the index doc, so an
-  edited effect is always listed. Layout is built for the narrow side panel: the
+  edited effect is always listed. **Groups** (gallery **New group**; any card's **Group**; the Effect panel's Group
+  row) are sets of effects that belong together (one game's hits, pickups, explosions): `groups/<gid>` =
+  `{kind: 'group', name, direction, colors, createdAt, t}`, membership is `group: <gid>` on the effect's
+  index doc (one group per effect; a shipped effect gets an index doc when it joins). The gallery shows each
+  group as a section (name, colors, direction, its effects, **New effect** in it), then "Not in a group". A
+  new effect in a group starts with the group's colors and the canvas of its newest effect; every Ask on a
+  member gets the direction, the colors and an image of the other members (4 frames of each thumbnail);
+  the Colors tab offers "Use the group colors" / "Make these the group colors". The open member keeps a
+  copy in its items (doc `group`: `{gid, name, direction, colors, members: [{id, name}]}`) so a round's dump
+  has it and `round.mjs inspect` prints a GROUP line: keep new versions true to the direction and colors,
+  and look at the other members (their items, or the thumbnails on their index docs) when matching. Layout is built for the narrow side panel: the
   preview stays pinned while controls scroll, and all six tabs (Edit, Colors, Choices, Notes,
   Images, History) fit without scrolling sideways.
   Artist-facing rules (from the artist): American spelling ("color"); no measurement UI (metrics,
