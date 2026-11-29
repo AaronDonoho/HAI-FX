@@ -50,12 +50,16 @@ the engines). It catches regressions that single-effect checks miss.
   `data:` URLs: decode images through `<img>` (sprites were invisible in the Studio until v8).
   Capabilities: `db`, `assets`, `downloads`, `comments` (Send to Claude), `sample` (Ask Claude).
   Open a given effect with `#<effect-id>` (`#<id>?ask=<text>` runs that ask once it loads). The
-  **Gallery** (header button with the effect's name; opens by itself with no `#id`) lists your effects
-  as animated thumbnails (open, Delete with a confirm), a **New effect** card (describe it: in-page
-  Claude builds it; or start blank) and every template (tap = new effect from it). Thumbnails are
-  8-frame strips from `FX.thumbStrip`: templates carry theirs in `templates.json`; an effect's lives on
-  its index doc `effects/<id>` (`thumb: {url, n, dur, key}`), rendered by the page (the open effect
-  when the gallery opens after edits, others once). The first autosave writes the index doc, so an
+  **Gallery** (header button with the effect's name; opens by itself with no `#id`) is ONE list of
+  effects as animated thumbnails: a **New effect** card (describe it: in-page Claude builds it; or
+  start blank), the effects saved in the database (most recently changed first), then the effects that
+  ship with the Studio (`templates.json`, built from `fx/*`) not yet edited. There is no separate
+  template list: a shipped effect opens like any other (`#<id>`) and becomes saved at its first
+  autosave. Every card has **Copy** (a new effect whose v1 is that one as it is now, sprites included)
+  and **Delete** (confirm; a shipped effect leaves `effects/<id>` = `{hidden: true}`, and the gallery
+  offers to bring those back). Thumbnails are 8-frame strips from `FX.thumbStrip`: shipped effects
+  carry theirs in `templates.json`; a saved effect's lives on its index doc (`thumb: {url, n, dur,
+  key}`), rendered by the page (the open effect when the gallery opens after edits, others once). The first autosave writes the index doc, so an
   edited effect is always listed. Layout is built for the narrow side panel: the
   preview stays pinned while controls scroll, and all six tabs (Edit, Colors, Choices, Notes,
   Images, History) fit without scrolling sideways.

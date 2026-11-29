@@ -198,8 +198,7 @@ input[type="color"].swatch::-webkit-color-swatch { border: 0; border-radius: 3px
 details.sec > summary { cursor: pointer; font-size: 11px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--faint); font-weight: 600; }
 details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: var(--muted); font-weight: 400; margin-left: 6px; }
 /* ---------- gallery */
-.gal h4 { margin: 4px 0 10px; font-size: 11px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--faint); font-weight: 600; }
-.gal .grid { grid-template-columns: repeat(auto-fill, minmax(min(46%, 168px), 1fr)); margin-bottom: 22px; }
+.gal .grid { grid-template-columns: repeat(auto-fill, minmax(min(46%, 168px), 1fr)); margin-bottom: 16px; }
 .gcard { background: var(--panel); border: 2px solid var(--line); border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .gcard.cur { border-color: var(--accent); }
 .gcard > button.open { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 6px; min-width: 0; border-radius: 4px; }
@@ -994,7 +993,9 @@ async function deleteEffect(id) {
   try {
     const ids = cur ? S.allIds : (await S.db.collection(`effects/${id}/items`).limit(1000).get()).docs.map(d => d.id);
     for (const x of ids) await S.db.doc(`effects/${id}/items/${x}`).delete();
-    await S.db.doc('effects/' + id).delete();
+    const shipped = S.templates.find(t => t.id === id);
+    if (shipped) await S.db.doc('effects/' + id).set({ kind: 'index', name: shipped.name, hidden: true, t: now() });
+    else await S.db.doc('effects/' + id).delete();
   } catch (e) { if (cur) S.deleting = false; toast('Could not delete: ' + (e.code || e.message)); return false; }
   if (cur) { store.set('gallery', '1'); location.hash = ''; location.reload(); }
   return true;
@@ -1842,7 +1843,7 @@ function saveDraft() {
   if ((!d.length && !had) || key === S.draftKey) { S.saveState = 'saved'; updateHeader(); return Promise.resolve(); }
   const doc = { kind: 'draft', author: 'you', baseVersion: S.baseVersion, effect: eff, changes: d.slice(0, 200), t: now() };
   S.saveState = 'saving';
-  draftBusy = item('draft').set(doc).then(() => { S.draft = doc; S.draftKey = key; S.saveState = 'saved'; if (S.effectsLoaded && !S.effects.some(x => x.id === EID)) return writeIndex(); }, () => { S.saveState = 'failed'; })
+  draftBusy = item('draft').set(doc).then(() => { S.draft = doc; S.draftKey = key; S.saveState = 'saved'; if (S.effectsLoaded && !S.effects.some(x => x.id === EID && !x.hidden)) return writeIndex(); }, () => { S.saveState = 'failed'; })
     .then(() => { draftBusy = null; updateHeader(); if (draftAgain) { draftAgain = false; return saveDraft(); } });
   return draftBusy;
 }
@@ -2069,6 +2070,33 @@ function thumbEl(t) {
   if (!t || !t.url) return h('div', { class: 'gthumb wait', text: 'rendering…' });
   return h('div', { class: 'gthumb', style: `background-image:url(${t.url});background-size:${(t.n || 8) * 100}% 100%;animation-duration:${Math.max(0.4, t.dur || 1)}s`, role: 'img', 'aria-label': 'animated preview' });
 }
+// Every effect, one list: the ones saved in the database (most recently changed first), then the ones that
+// ship with the Studio (templates.json) that haven't been opened and edited yet. Same id = one effect.
+// An effect that shipped with the Studio and was deleted leaves an index doc {hidden: true}.
+function allEffects() {
+  const saved = S.effects.filter(x => !x.hidden).map(x => Object.assign({ saved: true }, x, { thumb: x.thumb || (S.templates.find(t => t.id === x.id) || {}).thumb }))
+    .sort((a, b) => String(b.t || '').localeCompare(String(a.t || '')) || a.name.localeCompare(b.name));
+  const shipped = S.templates.filter(t => !S.effects.some(x => x.id === t.id)).map(t => ({ id: t.id, name: t.name, thumb: t.thumb, tpl: t }));
+  const list = saved.concat(shipped);
+  if (!list.some(x => x.id === EID)) list.unshift({ id: EID, name: (S.cur && S.cur.name) || EID, thumb: null });
+  return list;
+}
+// Copy = a new effect whose v1 is this one as it is now (the open one with its unsaved edits), sprites included.
+async function copyEffect(x) {
+  let effect, sources = {};
+  const srcOf = items => Object.fromEntries(items.map(i => [i.sid || i.id, { data: i.data, name: i.name, cols: i.cols, rows: i.rows, frames: i.frames }]));
+  if (x.id === EID) { effect = clean(S.cur); sources = srcOf(S.sourceItems); if (!S.sourceItems.length && x.tpl) sources = x.tpl.sources || {}; }
+  else if (x.tpl) { effect = x.tpl.effect; sources = x.tpl.sources || {}; }
+  else {
+    const all = (await S.db.collection(`effects/${x.id}/items`).limit(1000).get()).docs.map(d => Object.assign({ id: d.id }, d.data()));
+    const vs = all.filter(i => i.kind === 'version').sort((a, b) => b.version - a.version), dr = all.find(i => i.kind === 'draft');
+    effect = dr && dr.effect && (!vs[0] || dr.baseVersion === vs[0].version) ? dr.effect : vs[0] && vs[0].effect;
+    sources = srcOf(all.filter(i => i.kind === 'source' && /^data:image\//.test(i.data || '')));
+  }
+  if (!effect) { toast('Nothing to copy yet.'); return; }
+  for (const v of Object.values(sources)) if (v && typeof v === 'object') for (const k of Object.keys(v)) if (v[k] === undefined) delete v[k];
+  await createEffect(x.name + ' copy', effect, sources, 'Copy of ' + x.name, '', x.thumb);
+}
 function openGallery() {
   closeOverlay(); closeComposer(); $('hlChip').hidden = true;
   const ov = { kind: 'gallery' };
@@ -2086,37 +2114,32 @@ function openGallery() {
     build.disabled = true; createEffect(nameOf(t), BLANK, {}, 'New effect: ' + t, t);
   } }, 'Build it with Claude');
   const newPanel = h('div', { class: 'gnew' }, desc, h('div', { class: 'row' }, build,
-    h('button', { class: 'btn', onclick: () => createEffect('Untitled', BLANK, {}, 'Blank effect') }, 'Start blank'),
-    h('span', { class: 'muted', text: 'or tap a template below' })));
+    h('button', { class: 'btn', onclick: () => createEffect('Untitled', BLANK, {}, 'Blank effect') }, 'Start blank')));
   const render = () => {
     const y = body.scrollTop; body.textContent = '';
-    const mine = S.effects.slice().sort((a, b) => String(b.t || '').localeCompare(String(a.t || '')) || a.name.localeCompare(b.name));
-    if (!mine.some(x => x.id === EID) && !S.db) mine.unshift({ id: EID, name: (S.cur && S.cur.name) || EID });
+    const list = allEffects(), hidden = S.effects.filter(x => x.hidden && S.templates.some(t => t.id === x.id));
     const grid = h('div', { class: 'grid' });
     grid.append(h('div', { class: 'gcard newcard' }, h('button', { class: 'open', 'aria-expanded': String(showNew), onclick: () => { showNew = !showNew; render(); if (showNew) desc.focus(); } },
       h('div', { class: 'gthumb', text: '+' }), h('div', { class: 'gname', text: 'New effect' }))));
-    for (const x of mine) {
-      if (S.db && !x.thumb) queueThumb(x.id);
+    for (const x of list) {
+      if (S.db && x.saved && !x.thumb) queueThumb(x.id);
       const foot = h('div', { class: 'gfoot' });
       if (confirmDel === x.id) {
-        foot.append(h('span', { class: 'muted', text: 'Delete with all its versions?' }),
-          h('button', { class: 'btn small danger', onclick: async e => { e.target.disabled = true; if (await deleteEffect(x.id)) { S.effects = S.effects.filter(y => y.id !== x.id); confirmDel = null; render(); } } }, 'Delete'),
+        foot.append(h('span', { class: 'muted', text: x.saved ? 'Delete with all its versions?' : 'Delete?' }),
+          h('button', { class: 'btn small danger', onclick: async e => { e.target.disabled = true; if (await deleteEffect(x.id)) { confirmDel = null; render(); } } }, 'Delete'),
           h('button', { class: 'btn small ghost', onclick: () => { confirmDel = null; render(); } }, 'Keep'));
       } else {
         foot.append(h('span', { class: 'muted', text: x.id === EID ? 'open now' : '' }),
+          h('button', { class: 'btn small ghost', disabled: !S.db, title: 'A new effect starting from this one as it is now', onclick: e => { e.target.disabled = true; copyEffect(x); } }, 'Copy'),
           h('button', { class: 'btn small ghost danger', disabled: !S.db, 'aria-label': 'Delete ' + x.name, onclick: () => { confirmDel = x.id; render(); } }, 'Delete'));
       }
       grid.append(h('div', { class: 'gcard' + (x.id === EID ? ' cur' : '') },
-        h('button', { class: 'open', title: 'Open ' + x.name, onclick: () => openEffect(x.id) }, thumbEl(x.id === EID && !x.thumb && !S.db ? null : x.thumb), h('div', { class: 'gname', text: x.name })), foot));
+        h('button', { class: 'open', title: 'Open ' + x.name, onclick: () => openEffect(x.id) }, thumbEl(x.thumb), h('div', { class: 'gname', text: x.name })), foot));
     }
-    body.append(h('h4', { text: 'Your effects' }));
     if (showNew) body.append(newPanel);
-    body.append(grid, h('h4', { text: 'Start from a template' }));
-    const tg = h('div', { class: 'grid' });
-    S.templates.forEach(t => tg.append(h('div', { class: 'gcard' },
-      h('button', { class: 'open', title: 'New effect from ' + t.name, onclick: e => { if (!S.db) { toast('Creating effects needs the Claude app.'); return; } e.currentTarget.disabled = true; createEffect(t.name, t.effect, t.sources, 'From template: ' + t.name, '', t.thumb); } },
-        thumbEl(t.thumb), h('div', { class: 'gname', text: t.name })))));
-    body.append(tg);
+    body.append(grid);
+    if (hidden.length) body.append(h('button', { class: 'btn small ghost', onclick: async e => { e.target.disabled = true; for (const x of hidden) await S.db.doc('effects/' + x.id).delete().catch(() => {}); } },
+      `Bring back ${hidden.length} deleted effect${hidden.length > 1 ? 's' : ''} that came with the Studio`));
     body.scrollTop = y;
   };
   const node = h('div', { class: 'overlay', role: 'dialog', 'aria-label': 'Effects' },
@@ -2132,7 +2155,7 @@ const BLANK = { canvas: { size: 128, pixelSize: 48, fps: 30, frames: 24, loop: f
 async function createEffect(name, effect, sources, message, ask, thumb) {
   await saveDraft();
   let id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'effect';
-  if (id === EID || S.effects.some(x => x.id === id)) id += '-' + Date.now().toString(36).slice(-4);
+  if (id === EID || S.effects.some(x => x.id === id) || S.templates.some(t => t.id === id)) id += '-' + Date.now().toString(36).slice(-4);
   const col = `effects/${id}/items`, at = now();
   effect = Object.assign({}, clone(effect), { id, name });
   try {
@@ -2167,7 +2190,7 @@ async function boot() {
   const loading = setTimeout(() => banner(h('span', { text: 'Still connecting to saved versions. Showing the starting point until they load.' })), 10000);
   let seenReply = store.get('reply.' + EID) || '';
   db.collection('effects').limit(500).onSnapshot(q => {
-    S.effects = q.docs.map(d => { const x = d.data(); if (d.id === EID) S.indexCreated = x.createdAt; return { id: d.id, name: x.name || (x.effect && x.effect.name) || d.id, t: x.t, createdAt: x.createdAt, thumb: x.thumb && x.thumb.url ? x.thumb : null }; });
+    S.effects = q.docs.map(d => { const x = d.data(); if (d.id === EID) S.indexCreated = x.createdAt; return { id: d.id, name: x.name || (x.effect && x.effect.name) || d.id, t: x.t, createdAt: x.createdAt, thumb: x.thumb && x.thumb.url ? x.thumb : null, hidden: !!x.hidden }; });
     S.effectsLoaded = true;
     fillEffects();
   }, () => {});
