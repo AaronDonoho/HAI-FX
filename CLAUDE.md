@@ -10,8 +10,11 @@ specific: a layer, a parameter, a frame, a pixel, a version. No vague hints, no 
 2. The artist opens the Studio, tweaks sliders and colors, pins notes on frames, answers Choices.
    Every edit is autosaved (the `draft` item) and the effect reopens as it was left; a saved
    version is a named checkpoint on top of that.
-3. The artist presses **Send to Claude** in the Studio (or says so in chat). The button posts an
-   artifact comment sent to Claude, which wakes the Claude session watching the Studio.
+3. The artist hands work to a round (or says so in chat): **Have Claude build it properly** under any
+   Ask's options (sends the ask, what the in-page Claude tried and the artist's note), or **Send to
+   Claude** in the line under the Ask box that appears when notes or answered Choices are waiting. Both
+   post an artifact comment sent to Claude, which wakes the Claude session watching the Studio. There is
+   one entry point (the Ask box): the artist never picks between Ask and a round up front.
    Claude reads everything (below), restates what it understood, makes the next version,
    replies on each note, posts Choices where unsure, and replies in the comment thread
    (ArtifactComments `reply`, then `resolve`).
@@ -22,10 +25,13 @@ Quick changes don't need a round: the Studio's **Ask Claude** box calls Claude f
 in Compare with what each changed. It works like a small round: it sees a contact sheet of the
 effect (and the side reference), and its `preview_option` tool applies an option exactly as the page
 will, renders it, and returns what changed, what was ignored and why, shader compile errors and
-32x16 brightness maps of four frames, so it checks and fixes options before answering. An
+32x16 brightness maps of four frames, so it checks and fixes options before answering. Tools return
+only text, so after that answer the page renders every option on one sheet (a row each: A = now,
+then B, C…; four moments) and asks once more with that image: Claude fixes what it sees is wrong and
+keeps the rest (a revised option that no longer compiles falls back to the first one; "Show now" skips
+the look). An
 option can patch params, add layers (any catalog type, at a position), remove or move layers, and
-say what it `cannot` do. When nothing fits, the artist hands it to a round in one tap ("Ask Claude to
-build it" prefills Send to Claude). Every ask is a `kind: "ask"` item saved the moment it
+say what it `cannot` do. When nothing fits, the artist hands it to a round in one tap ("Have Claude build it properly" sends it at once). Every ask is a `kind: "ask"` item saved the moment it
 starts (`status: running`), updated with its options when they arrive (`open`), and with the pick
 (`addressed`) or `handedOff: true`; `failed`/`cancelled` otherwise. So options survive reloads,
 later asks and phones that sleep: the choice bar and Choices tab reopen them from the database, a

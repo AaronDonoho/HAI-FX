@@ -263,7 +263,6 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
     <div class="spacer"></div>
     <button class="ibtn" id="undoBtn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
     <button class="ibtn" id="redoBtn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>↷</button>
-    <button class="btn claude" id="sendBtn" title="Wake Claude in your chat to do a full round on this effect">Send to Claude</button>
     <button class="btn primary" id="saveBtn" disabled>Save</button>
   </header>
   <div class="drawer gut" id="saveDrawer" hidden>
@@ -275,7 +274,6 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
       <button class="btn ghost" id="saveCancel">Cancel</button>
     </div>
   </div>
-  <div class="drawer claude gut" id="sendDrawer" hidden></div>
   <div class="banner gut" id="banner" hidden></div>
   <div class="banner claude gut" id="choiceBar" hidden></div>
 
@@ -312,12 +310,13 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
 
     <section class="panel" id="panel" aria-label="Controls">
       <div class="ask" id="askBox">
-        <label for="askText">Ask Claude for a change</label>
+        <label for="askText">Ask Claude</label>
         <div class="row">
           <input class="tin" id="askText" placeholder="Describe a change">
           <button class="btn claude" id="askBtn">Ask</button>
         </div>
         <div class="status" id="askStatus"></div>
+        <div class="status" id="roundLine" hidden></div>
       </div>
       <div class="tabs" role="tablist">
         <button role="tab" data-tab="edit" aria-selected="true">Edit</button>
@@ -1130,13 +1129,12 @@ function openAsk(a, live) {
   openCompare({
     title: 'Your ask: ' + String(a.text).slice(0, 80),
     question: (a.reply ? String(a.reply).replace(/^Claude \(in page\): /, 'Claude understood: ') : '') + (cannot ? ` These are approximations; the full version needs: ${cannot}` : ''),
-    picked: a.picked || undefined, handoff: handoffTextFor(a.text, cannot),
+    picked: a.picked || undefined, handoff: comment => handoff(a, comment),
     options: [{ key: 'A', label: a.picked ? 'Starting point' : 'Current', effect: base }].concat(opts.map(o => ({ key: o.key, label: o.label, effect: o.effect, detail: changeLines(base, o.effect).join(' · ') }))),
     onPick: (cell, comment) => {
       const ch = cell && opts.find(o => o.key === cell.key);
       updateAsk(a.id, { picked: cell ? cell.key : null, pickedLabel: ch ? ch.label : (cell ? 'Current' : 'none fit'), patch: ch ? ch.ops.patch : null, ops: ch ? ch.ops : null, comment: comment || '', status: 'addressed' });
     },
-    onHandoff: comment => updateAsk(a.id, { status: 'open', handedOff: true, comment: comment || '' }), // a round answers it
   });
 }
 
@@ -1371,7 +1369,7 @@ function openCompare(cfg) {
       cfg.question ? h('p', { text: cfg.question }) : null, cfg.extra || null),
     h('div', { class: 'obody gut' }, grid),
     h('div', { class: 'ofoot gut' }, comment, useBtn, cfg.proposal ? h('button', { class: 'btn', onclick: () => finishCompare(ov, comment.value, true) }, 'None of these') : null,
-      cfg.handoff ? h('button', { class: 'btn claude', onclick: () => { if (cfg.onHandoff) cfg.onHandoff(comment.value); closeOverlay(); handoff(cfg.handoff + (comment.value ? '\n' + comment.value : '')); } }, 'None fit: ask Claude to build it') : null));
+      cfg.handoff ? h('button', { class: 'btn claude', onclick: () => { const c = comment.value; closeOverlay(); cfg.handoff(c); } }, 'Have Claude build it properly') : null));
   document.body.append(node);
   ov.node = node; S.overlay = ov; renderChoiceBar();
   const pre = cells.find(c => c.key === cfg.picked);
@@ -1616,6 +1614,23 @@ async function contactSheet(effect) {
   });
   return new Promise(res => c.toBlob(b => res(b), 'image/png'));
 }
+// One sheet of every option as it renders: a row each (A = now, then B, C…), four moments left to right.
+async function optionSheet(base, opts) {
+  const rows = [{ key: 'A', label: 'Now', effect: base }].concat(opts), N = 128, L = 18, c = document.createElement('canvas');
+  c.width = N * 4; c.height = (N + L) * rows.length;
+  const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
+  g.font = '13px sans-serif'; g.textBaseline = 'top';
+  rows.forEach((row, r) => {
+    const e = FX.normalizeEffect(row.effect), y = r * (N + L);
+    g.fillStyle = '#ddd'; g.fillText(row.key + '  ' + String(row.label).slice(0, 60), 4, y + 3);
+    lookFrames(e).forEach((f, i) => {
+      const fr = FX.renderFrame(e, f, { bg: [0, 0, 0], sources: S.sources }), t = document.createElement('canvas'); t.width = t.height = fr.size;
+      t.getContext('2d').putImageData(new ImageData(fr.data, fr.size, fr.size), 0, 0);
+      g.imageSmoothingEnabled = e.canvas.mode !== 'pixel'; g.drawImage(t, i * N, y + L, N, N);
+    });
+  });
+  return new Promise(res => c.toBlob(b => res(b), 'image/png'));
+}
 function dataUrlBlob(u) { const [h0, b64] = String(u).split(','); const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: (/data:([^;]+)/.exec(h0) || [])[1] || 'image/jpeg' }); }
 function askPrompt(ask) {
   const e = clean(S.cur);
@@ -1642,11 +1657,12 @@ function askPrompt(ask) {
     'Reply with only JSON: {"understood": "one sentence restating the ask in concrete terms", "cannot": "" , "options": [{"label": "under 60 characters", "patch": {"layerId.param": value, "palette.slot": "#rrggbb"}, "add": [{"type": "sparks", "id": "bubbles", "label": "Bubbles", "params": {"count": 30}, "position": "top" | "bottom", "below": "layerId", "above": "layerId"}, {"type": "shader", "id": "ring", "params": {"code": "vec4 fx(vec2 uv) { ... }", "names": "Radius,Width", "a": 0.4}}], "remove": ["layerId"], "move": [{"id": "layerId", "position": "bottom"}]}, ...three options]}. Omit add/remove/move when unused.',
   ].filter(Boolean).join('\n\n');
 }
-// Hand a request the in-page Claude cannot do to the Claude session that builds new capabilities.
-async function handoff(text) {
-  $('sendDrawer').hidden = true;
-  await openSend();
-  const m = $('sendMsg'); if (m) { m.value = text; m.focus(); }
+// Hand an ask to a round: the Claude session with the whole project (full renders, searches, new
+// layer types, engine checks) builds it. The text says what the in-page Claude already tried.
+async function handoff(a, comment) {
+  const ok = await sendRound(handoffTextFor(a, comment));
+  if (ok && a.id) updateAsk(a.id, { status: 'open', handedOff: true, comment: comment || a.comment || '' });
+  return ok;
 }
 // ---- Asks are saved from the moment they start (status running → open with options → addressed),
 // so options never live only in page memory: a reload, a second ask or a sleeping phone loses nothing.
@@ -1700,10 +1716,35 @@ async function askOnce(ask, started, ctl, awake) {
     const still = new Set(broken(opts).map(b => b.o));
     opts = opts.filter(o => !still.has(o));
   }
+  // Second look: tools only return text, so Claude has not seen its options. Render them all on one sheet
+  // and ask once more; options it gets wrong, or that stop compiling, stay as they were. Stop here = show them now.
+  const sheet = lim.images && opts.length ? await optionSheet(started, opts).catch(() => null) : null;
+  if (sheet && !ctl.signal.aborted) {
+    $('askStatus').textContent = 'Claude is looking at how its options render…'; $('askBtn').textContent = 'Show now';
+    const imgs = [sheet], ref = S.sideRef || S.refs[0];
+    if (ref && ref.thumb && (!lim.images.maxCount || lim.images.maxCount > 1)) imgs.push(dataUrlBlob(ref.thumb));
+    const hadTools = S.askTools; S.askTools = false;
+    S.askSees = 'Image 1 shows how your options render, one row each: A is the effect as it is now, then each option by its letter and label; frames 0, 1/4, 1/2 and 3/4 of the way through, left to right, over black.' +
+      (imgs.length > 1 ? ' Image 2 is the artist\'s reference: ' + JSON.stringify(refName(ref)) + '.' : '');
+    const look = askPrompt(ask) + '\n\nYour answer: ' + JSON.stringify(res) + '\n\nYou have not seen these options until now. Look at Image 1 row by row against what the artist asked' + (imgs.length > 1 ? ' and the reference' : '') +
+      ': is the change visible and does it read as asked; are shapes broken, edges harsh, colors off, parts cut off at the frame edge or lost against the rest? Fix each option that falls short (change anything in it), keep the ones that work exactly as they are, and keep the order. Reply with the whole JSON again in the same format.';
+    S.askTools = hadTools;
+    try {
+      const r2 = await S.sample.json(look, { signal: ctl.signal, modelTier: tier, cache: false, images: imgs });
+      const o2 = build(r2), bad2 = new Set(broken(o2).map(b => b.o)), was = Object.fromEntries(opts.map(o => [o.key, o]));
+      const merged = o2.map(o => (bad2.has(o) ? was[o.key] : o)).filter(Boolean);
+      if (merged.length) { res = Object.assign({}, res, { understood: r2.understood || res.understood, cannot: typeof r2.cannot === 'string' ? r2.cannot : res.cannot, options: r2.options }); opts = merged; }
+    } catch (e) { if (ctl.restart) throw e; }
+  }
   return { res, opts };
 }
 const whenVisible = () => new Promise(r => { const f = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', f); r(); } }; document.addEventListener('visibilitychange', f); f(); });
-const handoffTextFor = (text, cannot) => `Build this for the "${S.cur.name || EID}" effect: ${text}` + (cannot ? `\nThe in-page Claude says this needs: ${cannot}` : '');
+const handoffTextFor = (a, comment) => {
+  const tried = (a.options || []).map(o => `${o.key} "${o.label}"`).join(', ');
+  return `Build this for the "${S.cur.name || EID}" effect: ${a.text}` +
+    (tried ? `\nThe in-page Claude tried${a.id ? ' (ask ' + a.id + ')' : ''}: ${tried}${a.picked ? '; the artist took ' + a.picked + ' as a start' : ''}.` : '') +
+    (a.cannot ? `\nThe in-page Claude says this needs: ${a.cannot}` : '') + (comment ? `\nThe artist adds: ${comment}` : '');
+};
 async function runAsk(again) {
   const ask = again && again.text ? again.text : $('askText').value.trim();
   if (!ask) { $('askText').focus(); return; }
@@ -1750,10 +1791,11 @@ async function runAsk(again) {
     if (!opts.length) {
       $('askStatus').textContent = '';
       $('askStatus').append(cannot ? `Needs something new: ${cannot} ` : 'No usable change came back. ',
-        h('button', { class: 'btn small claude', onclick: () => { updateAsk(id, { handedOff: true }); handoff(handoffTextFor(ask, cannot)); } }, 'Ask Claude to build it'));
+        h('button', { class: 'btn small claude', onclick: () => handoff({ id, text: ask, cannot }) }, 'Have Claude build it'));
       return;
     }
-    $('askStatus').textContent = String(res.understood || '').slice(0, 300);
+    $('askStatus').textContent = String(res.understood || '').slice(0, 300) + ' ';
+    $('askStatus').append(h('button', { class: 'btn small ghost', onclick: () => openAsk(S.notes.find(n => n.id === id) || doc) }, 'Show options'));
     openAsk(doc, { base: FX.normalizeEffect(started), opts });
   } catch (e) {
     if (restart) { S.asking = null; return runAsk({ id, text: ask, base: started }); }
@@ -1762,7 +1804,7 @@ async function runAsk(again) {
     const msg = { not_granted: 'Asking Claude was not allowed for this page.', rate_limited: 'Too many asks at once, or your Claude usage limit. Wait a moment.', invalid_json: 'Claude answered in a way the page could not read.' }[e.code];
     const st = $('askStatus'); st.textContent = (msg || 'The ask did not finish (' + (e.code || 'error') + ').') + ' ';
     if (e.code !== 'not_granted') st.append(h('button', { class: 'btn small', onclick: () => runAsk({ id, text: ask, base: started }) }, 'Ask again'), ' ',
-      h('button', { class: 'btn small ghost', onclick: () => handoff(handoffTextFor(ask, '')) }, 'Send to Claude instead'));
+      h('button', { class: 'btn small ghost', onclick: () => handoff({ id, text: ask }) }, 'Have Claude build it'));
   } finally {
     document.removeEventListener('visibilitychange', onVis);
     if (wl) wl.release().catch(() => {});
@@ -1780,60 +1822,59 @@ function renderAskNotice() {
   st.dataset.notice = a.id; st.textContent = '';
   st.append(`"${String(a.text).slice(0, 60)}" stopped when the page went to sleep. `,
     h('button', { class: 'btn small primary', onclick: () => runAsk(a) }, 'Ask again'), ' ',
-    h('button', { class: 'btn small ghost', onclick: () => { updateAsk(a.id, { status: 'cancelled' }); handoff(handoffTextFor(a.text, '')); } }, 'Send to Claude instead'), ' ',
+    h('button', { class: 'btn small ghost', onclick: () => handoff(a) }, 'Have Claude build it'), ' ',
     h('button', { class: 'btn small ghost', onclick: () => updateAsk(a.id, { status: 'cancelled' }) }, 'Dismiss'));
 }
 $('askBtn').onclick = runAsk;
 $('askText').addEventListener('keydown', e => { if (e.key === 'Enter') runAsk(); });
 
-// ------------------------------------------- Send to Claude (wakes the chat)
-async function openSend() {
-  const dr = $('sendDrawer');
-  if (!dr.hidden) { dr.hidden = true; return; }
-  $('saveDrawer').hidden = true;
-  dr.textContent = '';
-  const n = changes().length;
-  const openNotes = S.notes.filter(x => x.status === 'open' && x.kind !== 'ask').length;
-  const answered = S.proposals.filter(p => p.status === 'answered').length;
-  const state = S.comments ? await S.comments.canSendToClaude().catch(() => 'off') : 'off';
-  const msg = h('textarea', { class: 'tin', id: 'sendMsg', rows: 2, placeholder: 'Anything else Claude should know for this round? (optional)' });
-  const saveFirst = h('input', { type: 'checkbox', id: 'saveFirst', checked: n > 0 });
-  dr.append(
-    h('strong', { text: 'Send this round to Claude' }),
-    h('div', { class: 'row mono' }, h('span', { class: 'pill', text: `v${S.baseVersion} saved` }), h('span', { class: 'pill', text: `${openNotes} open notes` }), h('span', { class: 'pill', text: `${answered} answered choices` }), h('span', { class: 'pill', text: `${S.refs.length} refs` })),
-    n ? h('label', { class: 'row' }, saveFirst, `Save my ${n} unsaved edit${n > 1 ? 's' : ''} as v${S.baseVersion + 1} first`) : null,
-    msg);
-  const go = h('button', { class: 'btn claude', disabled: state !== 'available', onclick: () => sendRound(msg.value, saveFirst.checked && n > 0) }, 'Send to Claude');
-  const why = {
-    available: '', writers_only: 'Only editors of this page can send to Claude.',
-    no_session: 'No Claude chat is listening right now. Open your HAI-FX chat and say "check the studio" instead.',
-    off: 'Sending is not available here. Open your HAI-FX chat and say "check the studio" instead.',
-  }[state] || 'Sending is not available right now. Tell Claude in your chat instead.';
-  dr.append(h('div', { class: 'row' }, go, h('button', { class: 'btn ghost', onclick: () => { dr.hidden = true; } }, 'Cancel'), why ? h('span', { class: 'muted', text: why }) : null));
-  dr.hidden = false;
+// ------------------------------------------- rounds (wake the Claude session watching the Studio)
+const SEND_WHY = {
+  writers_only: 'Only editors of this page can send to Claude.',
+  no_session: 'No Claude session is listening right now. Open your HAI-FX chat and say "check the studio".',
+  off: 'Sending is not available here. Open your HAI-FX chat and say "check the studio".',
+};
+// What a round would pick up that no round has answered yet: open notes, choices answered since the last reply.
+function waitingForRound() {
+  const last = S.rounds && S.rounds.length ? String(S.rounds[S.rounds.length - 1].t || S.rounds[S.rounds.length - 1].createdAt || '') : '';
+  const notes = S.notes.filter(x => x.kind !== 'ask' && x.status === 'open').length;
+  const picks = S.proposals.filter(p => p.status === 'answered' && String((p.pick && p.pick.at) || p.t || '') > last).length;
+  return { notes, picks, sentAfter: S.sentAt && S.sentAt > last };
 }
-async function sendRound(extra, saveFirst) {
+function renderRoundLine() {
+  const el = $('roundLine'); if (!el || !S.notes) return;
+  const w = waitingForRound(); el.textContent = '';
+  if (w.sentAfter) { el.append('Claude is working on it; it will reply here with a new version.'); el.hidden = false; return; }
+  if (!w.notes && !w.picks) { el.hidden = true; return; }
+  const what = [w.notes ? `${w.notes} note${w.notes > 1 ? 's' : ''}` : '', w.picks ? `${w.picks} answered choice${w.picks > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ');
+  el.append(`${what} for Claude. `, h('button', { class: 'btn small claude', onclick: () => sendRound('') }, 'Send to Claude'));
+  el.hidden = false;
+}
+async function sendRound(extra) {
+  const state = S.comments ? await S.comments.canSendToClaude().catch(() => 'off') : 'off';
+  if (state !== 'available') { toast(SEND_WHY[state] || 'Sending is not available right now. Tell Claude in your chat instead.'); return false; }
   let anchor;
-  try { anchor = await S.comments.anchorFor($('viewer')); } catch (e) { toast('Could not send: ' + (e.code || e.message)); return; }
-  if (saveFirst) { const ok = await saveVersion('Saved for Claude round'); if (!ok) return; }
+  try { anchor = await S.comments.anchorFor($('viewer')); } catch (e) { toast('Could not send: ' + (e.code || e.message)); return false; }
   const openNotes = S.notes.filter(x => x.status === 'open' && x.kind !== 'ask');
   const answered = S.proposals.filter(p => p.status === 'answered');
   const text = [
-    `HAI-FX round for effect "${EID}". Current saved version: v${S.baseVersion} (saved by ${S.baseMeta && S.baseMeta.savedBy === 'claude' ? 'Claude' : 'the artist'}).`,
+    `HAI-FX round for effect "${EID}". Current saved version: v${S.baseVersion} (saved by ${S.baseMeta && S.baseMeta.savedBy === 'claude' ? 'Claude' : 'the artist'}); the draft holds ${changes().length} edits on top.`,
     `${openNotes.length} open notes, ${answered.length} answered choices, ${S.refs.length} reference images.`,
     'Read the Studio database (effects/' + EID + ' and its versions, notes, proposals, refs) and do the next round.',
     extra && extra.trim() ? 'Message: ' + extra.trim() : '',
   ].filter(Boolean).join('\n').slice(0, 3800);
   try {
     await S.comments.sendToClaude({ anchor, text });
-    $('sendDrawer').hidden = true;
+    S.sentAt = now(); renderRoundLine();
     toast('Sent. Claude will reply in a comment and save a new version here.');
+    return true;
   } catch (e) {
     const msg = { consent_required: 'Allow this page to comment for you, then send again.', claude_unavailable: 'No Claude chat could take it. Tell Claude in your chat instead.', rate_limited: 'Too many sends. Wait a moment.', forbidden: 'You cannot send to Claude from this page.' }[e.code];
     toast(msg || 'Could not send (' + (e.code || 'error') + ').');
+    return false;
   }
 }
-$('sendBtn').onclick = openSend;
+
 
 // ------------------------------------------------------- edits and saving
 function edited() { trackUndo(); renderTabs(); rerender(); updateHeader(); scheduleDraft(); }
@@ -1901,7 +1942,7 @@ function fillSaveDrawer() {
   $('saveTitle').textContent = `Save as v${S.baseVersion + 1} · ${d.length} change${d.length === 1 ? '' : 's'}`;
   ul.append(...changeItems(S.base, S.cur));
 }
-$('saveBtn').onclick = () => { const dr = $('saveDrawer'); $('sendDrawer').hidden = true; dr.hidden = !dr.hidden; if (!dr.hidden) { fillSaveDrawer(); $('saveMsg').focus(); } };
+$('saveBtn').onclick = () => { const dr = $('saveDrawer'); dr.hidden = !dr.hidden; if (!dr.hidden) { fillSaveDrawer(); $('saveMsg').focus(); } };
 $('saveCancel').onclick = () => { $('saveDrawer').hidden = true; };
 async function saveVersion(message) {
   if (!S.db || S.saving) return false;
@@ -2371,7 +2412,6 @@ async function boot() {
   const [db, assets, downloads, comments, sample] = await Promise.all([use('db'), use('assets'), use('downloads'), use('comments'), use('sample')]);
   Object.assign(S, { db, assets, downloads, comments, sample });
   if (!sample) { $('askBtn').disabled = true; $('askStatus').textContent = 'Asking Claude from the page needs the Claude app.'; }
-  if (!comments) $('sendBtn').title = 'Sending needs the Claude app. You can also tell Claude in your chat.';
   if (!db) { banner(h('span', { text: 'Working offline: edits stay in this tab. Open the page in the Claude app to save versions and notes.' })); updateHeader(); return; }
   updateHeader(); renderTabs();
   const loading = setTimeout(() => banner(h('span', { text: 'Still connecting to saved versions. Showing the starting point until they load.' })), 10000);
@@ -2450,7 +2490,7 @@ async function boot() {
       syncGroupItem();
       if (PENDING_ASK && S.sample) { $('askText').value = PENDING_ASK; PENDING_ASK = ''; try { history.replaceState(null, '', '#' + EID); } catch (e) {} setTimeout(runAsk, 50); }
     }
-    renderTabs(); drawPins(); renderChoiceBar(); renderAskNotice();
+    renderTabs(); drawPins(); renderChoiceBar(); renderAskNotice(); renderRoundLine();
   }, err => { clearTimeout(loading); banner(h('span', { text: 'Saved versions are unavailable right now (' + err.code + '). Edits stay in this tab.' })); });
 }
 boot();
