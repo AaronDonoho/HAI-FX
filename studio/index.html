@@ -293,15 +293,6 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
     <button class="ibtn" id="setBtn" title="Settings: where your work is saved, backups, Claude" aria-label="Settings">⚙</button>
     <button class="btn primary" id="saveBtn" disabled>Save</button>
   </header>
-  <div class="drawer gut" id="saveDrawer" hidden>
-    <div class="row"><strong id="saveTitle">Save</strong><span class="muted">Your edits are autosaved as you go. A version is a named checkpoint you can go back to in History.</span></div>
-    <ul class="diff" id="saveDiff"></ul>
-    <div class="row">
-      <input class="tin" id="saveMsg" placeholder="Name this version: what changed, and why (optional)" style="flex:1 1 240px">
-      <button class="btn primary" id="saveGo">Save</button>
-      <button class="btn ghost" id="saveCancel">Cancel</button>
-    </div>
-  </div>
   <div class="banner gut" id="banner" hidden></div>
   <div class="banner claude gut" id="choiceBar" hidden></div>
 
@@ -328,6 +319,7 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
       </div>
       <div class="viewbar">
         <label>Background <select id="bgSel" aria-label="Background"></select></label>
+        <button class="btn small" id="rerollBtn" title="Same settings, new randomness: sparks, debris, smoke and noise land differently. Undo brings the old one back.">Reroll</button>
         <button class="btn small" id="actualBtn" aria-pressed="false" title="Show the effect at the size it has in a game: one pixel of the effect per pixel of your screen">Actual size</button>
       </div>
     </section>
@@ -348,7 +340,6 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
         <button role="tab" data-tab="edit" aria-selected="true">Edit</button>
         <button role="tab" data-tab="colors" aria-selected="false">Colors</button>
         <button role="tab" data-tab="choices" aria-selected="false">Choices<span class="count" id="cCount">0</span></button>
-        <button role="tab" data-tab="notes" aria-selected="false">Notes<span class="count" id="nCount">0</span></button>
         <button role="tab" data-tab="refs" aria-selected="false">Images</button>
         <button role="tab" data-tab="history" aria-selected="false">History</button>
       </div>
@@ -665,17 +656,40 @@ function openComposer(p, hits) {
       h('button', { class: 'btn primary', onclick: () => submitNote(st, ta.value, err) }, 'Pin note'),
       h('button', { class: 'btn ghost', onclick: closeComposer }, 'Cancel')));
   const stage = $('stage');
-  if (window.innerWidth < 900) { box.classList.add('sheet'); document.body.append(box); }
-  else {
-    const left = Math.min(Math.max(0, p.px + 14), Math.max(0, stage.clientWidth - 300));
-    box.style.left = left + 'px'; box.style.top = Math.max(0, Math.min(p.py - 20, stage.clientHeight - 330)) + 'px';
-    stage.append(box);
-  }
-  S.composer = { box, marker: h('div', { class: 'pin hot', style: `left:${p.px}px;top:${p.py}px`, text: '+' }) };
+  placeBox(box, p.px, p.py);
+  S.composer = { box, marker: h('div', { class: 'pin hot marker', style: `left:${p.px}px;top:${p.py}px`, text: '+' }) };
   stage.append(S.composer.marker);
   ta.focus({ preventScroll: true });
 }
-function closeComposer() { if (S.composer) { S.composer.box.remove(); S.composer.marker.remove(); S.composer = null; } }
+function closeComposer() { if (S.composer) { S.composer.box.remove(); if (S.composer.marker) S.composer.marker.remove(); S.composer = null; } }
+// a pinned note, opened from its pin: what you wrote, Claude's answer, resolve or delete
+function openNote(n, idx) {
+  closeComposer();
+  const l = n.layer && layerById(n.layer);
+  const done = () => { closeComposer(); S.hotNote = null; drawPins(); };
+  const box = h('div', { class: 'composer', role: 'dialog', 'aria-label': 'Note ' + idx },
+    h('div', { class: 'row' }, h('strong', { text: `Note ${idx} · frame ${n.frame}` }), l ? h('span', { class: 'tag', text: l.label }) : null,
+      h('span', { class: 'muted', text: (n.author === 'claude' ? 'Claude · ' : '') + ago(n.createdAt) }), h('div', { class: 'spacer' }),
+      h('button', { class: 'x', 'aria-label': 'Close', onclick: done }, '×')),
+    n.tags && n.tags.length ? h('div', { class: 'chips' }, n.tags.map(t => h('span', { class: 'chip', text: t }))) : null,
+    n.text ? h('div', { class: 'txt', text: n.text }) : null,
+    n.reply ? h('div', { class: 'reply', text: n.reply }) : h('div', { class: 'muted', text: n.status === 'addressed' ? 'Resolved.' : 'Claude reads this next round.' }),
+    n.pending ? h('div', { class: 'muted', text: 'Saving…' }) : null,
+    S.db && !String(n.id).startsWith('local') && !n.pending ? h('div', { class: 'row' },
+      n.status === 'open' ? h('button', { class: 'btn small', onclick: () => { setNoteStatus(n, 'addressed'); done(); } }, 'Mark resolved')
+        : h('button', { class: 'btn small', onclick: () => { setNoteStatus(n, 'open'); done(); } }, 'Reopen'),
+      h('button', { class: 'btn small ghost', onclick: () => { setNoteStatus(n, 'dismissed'); done(); } }, 'Delete')) : null);
+  const sc = stageCanvas.getBoundingClientRect().width / S.cache.size;
+  placeBox(box, n.x * sc, n.y * sc);
+  S.composer = { box };
+}
+function placeBox(box, px, py) {
+  const stage = $('stage');
+  if (window.innerWidth < 900) { box.classList.add('sheet'); document.body.append(box); return; }
+  box.style.left = Math.min(Math.max(0, px + 14), Math.max(0, stage.clientWidth - 300)) + 'px';
+  box.style.top = Math.max(0, Math.min(py - 20, stage.clientHeight - 330)) + 'px';
+  stage.append(box);
+}
 async function addNote(note) {
   if (!S.db) { S.notes.unshift(Object.assign({ id: 'local' + Date.now() }, note)); renderTabs(); draw(); return false; }
   await item(newId(note.kind === 'ask' ? 'a' : 'n')).set(Object.assign({ kind: 'note' }, note, { t: now() }));
@@ -698,7 +712,7 @@ async function submitNote(st, text, errEl) {
   closeComposer();
   try {
     const saved = await addNote(note);
-    toast(saved ? `Note ${num} pinned on frame ${note.frame}${label ? ' · ' + label : ''}. Claude reads it next round.` : 'Pinned in this tab only: this browser will not save data for the page.', { label: 'See notes', run: () => switchTab('notes') });
+    toast(saved ? `Note ${num} pinned on frame ${note.frame}${label ? ' · ' + label : ''}. Click a pin to see it again; Claude reads it next round.` : 'Pinned in this tab only: this browser will not save data for the page.');
   } catch (e) {
     if (temp) { S.notes = S.notes.filter(n => n !== temp); renderTabs(); drawPins(); }
     toast('The note was NOT saved (' + (e.code || e.message) + ').', { label: 'Try again', run: () => submitNote(st, text) });
@@ -706,7 +720,7 @@ async function submitNote(st, text, errEl) {
 }
 function drawPins() {
   const stage = $('stage');
-  stage.querySelectorAll('.pin:not(.hot)').forEach(p => p.remove());
+  stage.querySelectorAll('.pin:not(.marker)').forEach(p => p.remove());
   const size = S.cache.size, sc = stageCanvas.getBoundingClientRect().width / size;
   const own = S.notes.filter(n => n.kind !== 'ask');
   own.forEach((note, i) => {
@@ -715,7 +729,7 @@ function drawPins() {
     stage.append(h('button', {
       class: 'pin' + (note.author === 'claude' ? ' claude' : '') + (note.status === 'addressed' ? ' done' : '') + (S.hotNote === note.id ? ' hot' : '') + (near ? ' near' : '') + (note.pending ? ' pending' : ''),
       style: `left:${note.x * sc}px;top:${note.y * sc}px`, title: note.text || (note.tags || []).join(', '),
-      onclick: () => { S.hotNote = note.id; setPlaying(false); setFrame(note.frame); switchTab('notes'); },
+      onclick: ev => { ev.stopPropagation(); S.hotNote = note.id; setPlaying(false); setFrame(note.frame); openNote(note, own.length - i); },
     }, String(own.length - i)));
   });
 }
@@ -754,14 +768,13 @@ function renderMetrics() {}
 document.querySelectorAll('.tabs [role="tab"]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 function switchTab(t) { S.tab = t; document.querySelectorAll('.tabs [role="tab"]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t))); renderTabs(); }
 function renderTabs() {
-  $('nCount').textContent = S.notes.filter(n => n.status === 'open' && n.kind !== 'ask').length;
   const pend = openProposals().length;
   $('cCount').textContent = pend; $('cCount').className = 'count' + (pend ? ' hot' : '');
   renderChoiceBar();
   drawTicks();
   const body = $('tabBody'); body.textContent = '';
-  if (S.tab === 'measure') S.tab = 'edit';
-  ({ edit: tabEdit, colors: tabColors, notes: tabNotes, choices: tabChoices, refs: tabRefs, history: tabHistory })[S.tab](body);
+  if (S.tab === 'measure' || S.tab === 'notes') S.tab = 'edit';
+  ({ edit: tabEdit, colors: tabColors, choices: tabChoices, refs: tabRefs, history: tabHistory })[S.tab](body);
   updateUndo();
 }
 function renderChoiceBar() {
@@ -964,11 +977,8 @@ function effectSettings(body) {
     const pc = c.pixelColors || 'drawn';
     sec.append(h('div', { class: 'param' }, h('label', { class: b.pixelColors !== undefined && b.pixelColors !== pc ? 'changed' : '', text: 'Pixel colors' }),
       h('div', { class: 'wide' }, h('select', { class: 'tin', 'aria-label': 'Pixel colors', onchange: e => { c.pixelColors = e.target.value; edited(); } }, PCOL.map(([v, t]) => h('option', { value: v, selected: v === pc, text: t }))))));
-    sec.append(h('div', { class: 'param' }, h('label', { text: 'Dither' }), h('div', { class: 'wide' }, h('input', { type: 'checkbox', checked: c.dither, 'aria-label': 'Dither', onchange: e => { c.dither = e.target.checked; edited(); } }), h('span', { class: 'muted', text: 'Soft edges and in-between colors' }))));
     run({ key: 'alphaCut', label: 'Edge cutoff', type: 'num', min: 0.05, max: 0.95, step: 0.01, help: 'How solid a pixel must be to be drawn: higher gives tighter, cleaner edges.' });
   }
-  sec.append(h('div', { class: 'param' }, h('label', { class: S.base && S.base.seed !== S.cur.seed ? 'changed' : '', text: 'Random seed' }),
-    h('div', { class: 'wide' }, h('span', { class: 'mono', text: String(S.cur.seed) }), h('button', { class: 'btn small', onclick: () => { S.cur.seed = Math.floor(Math.random() * 9999) + 1; edited(); } }, 'Reroll'))));
   sec.append(h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn small', onclick: downloadEngines }, 'Download for Godot, Defold + other engines'), h('button', { class: 'btn small', onclick: recordVideo }, 'Preview video')));
   body.append(sec);
 }
@@ -1051,36 +1061,8 @@ function removeSlot(name) {
   delete S.cur.palette[name]; edited();
 }
 
-// ------------------------------------------------------------ Notes tab
-function noteCard(n, idx) {
-  const l = n.layer && layerById(n.layer);
-  const isAsk = n.kind === 'ask';
-  const card = h('div', { class: 'card' + (n.author === 'claude' ? ' claude' : ''), style: S.hotNote === n.id ? 'border-color:var(--accent)' : '' },
-    h('div', { class: 'meta' },
-      h('span', { class: 'dot ' + (n.status === 'addressed' ? 'ok' : n.status === 'dismissed' ? '' : 'warn') }),
-      h('strong', { text: isAsk ? 'Asked Claude' : '#' + idx }), h('span', { text: n.author === 'claude' ? 'Claude' : 'You' }),
-      isAsk ? null : h('button', { class: 'btn small', onclick: () => { setPlaying(false); S.hotNote = n.id; setFrame(n.frame); renderTabs(); } }, 'frame ' + n.frame),
-      l ? h('span', { class: 'tag', text: l.label }) : null, h('span', { text: 'v' + (n.baseVersion || 0) + (n.unsaved && n.unsaved.length ? ' + edits' : '') }),
-      h('span', { text: ago(n.createdAt) })),
-    n.tags && n.tags.length ? h('div', { class: 'chips' }, n.tags.map(t => h('span', { class: 'chip', text: t }))) : null,
-    n.text ? h('div', { class: 'txt', text: n.text }) : null,
-    n.reply ? h('div', { class: 'reply', text: n.reply }) : null);
-  if (n.pending) card.append(h('div', { class: 'muted', text: 'Saving…' }));
-  if (S.db && !String(n.id).startsWith('local') && !n.pending && !isAsk) {
-    card.append(h('div', { class: 'row' },
-      n.status === 'open' ? h('button', { class: 'btn small', onclick: () => setNoteStatus(n, 'addressed') }, 'Mark resolved') : h('button', { class: 'btn small', onclick: () => setNoteStatus(n, 'open') }, 'Reopen'),
-      h('button', { class: 'btn small ghost', onclick: () => setNoteStatus(n, 'dismissed') }, 'Dismiss')));
-  }
-  return card;
-}
+// ------------------------------------------------------------ note status (pins)
 async function setNoteStatus(n, status) { try { await item(n.id).update({ status, t: now() }); } catch (e) { toast('Could not update: ' + (e.code || e.message)); } }
-function tabNotes(body) {
-  const rounds = (S.rounds || []).slice(-3).reverse();
-  for (const r of rounds) body.append(h('div', { class: 'card claude' }, h('div', { class: 'meta' }, h('span', { class: 'dot claude' }), h('strong', { text: 'Claude · round' }), h('span', { text: ago(r.t || r.createdAt) })), h('div', { class: 'reply', text: r.message || '' })));
-  if (!S.notes.some(n => n.status !== 'dismissed' && n.kind !== 'ask')) { body.append(h('div', { class: 'empty', text: 'No notes yet. Your Ask Claude requests are listed under Choices.' })); return; }
-  const own = S.notes.filter(n => n.kind !== 'ask');
-  own.forEach((n, i) => { if (n.status !== 'dismissed') body.append(noteCard(n, own.length - i)); });
-}
 
 // ---------------------------------------------------------- Choices tab
 function tabChoices(body) {
@@ -1240,9 +1222,12 @@ function tabHistory(body) {
     now0.append(ul, h('div', { class: 'row' },
       h('button', { class: 'btn small', onclick: e => { ul.hidden = !ul.hidden; e.currentTarget.textContent = ul.hidden ? 'Show edits' : 'Hide edits'; } }, 'Show edits'),
       S.baseVersion ? h('button', { class: 'btn small', onclick: () => { S.cur = FX.normalizeEffect(S.base); if (S.sel && !layerById(S.sel)) S.sel = null; edited(); toast(`Back to v${S.baseVersion}.`, { label: 'Undo', run: () => undo() }); } }, `Discard edits (back to v${S.baseVersion})`) : null,
-      S.db ? h('button', { class: 'btn small primary', onclick: () => $('saveBtn').click() }, `Save as v${S.baseVersion + 1}`) : null));
+      S.db ? h('button', { class: 'btn small primary', onclick: saveNow }, `Save as v${S.baseVersion + 1}`) : null));
   }
   body.append(now0);
+  // Claude's answer from the latest round (its replies to single notes open from their pins)
+  const lastRound = (S.rounds || []).slice(-1)[0];
+  if (lastRound && lastRound.message) body.append(h('div', { class: 'card claude' }, h('div', { class: 'meta' }, h('span', { class: 'dot claude' }), h('strong', { text: 'Claude · last round' }), h('span', { text: ago(lastRound.t || lastRound.createdAt) })), h('div', { class: 'reply', text: lastRound.message })));
   // undo steps of this visit
   if (S.undo.length || S.redo.length) {
     const sec = h('div', { class: 'sec' }, h('h3', { text: 'Recent edits' }));
@@ -1272,7 +1257,7 @@ function tabHistory(body) {
       details,
       h('div', { class: 'row' },
         isCur ? null : h('button', { class: 'btn small primary', onclick: () => { S.cur = FX.normalizeEffect(v.effect); if (S.sel && !layerById(S.sel)) S.sel = null; edited(); toast(`Now showing v${v.version}. Undo brings back what you had.`, { label: 'Undo', run: () => undo() }); } }, 'Go back to this'),
-        isCur ? null : h('button', { class: 'btn small', onclick: () => openCompare({ title: `v${v.version} or now`, question: 'Pick one to keep working from.', options: [{ key: 'v' + v.version, label: v.message || ago(v.savedAt), effect: FX.normalizeEffect(v.effect) }, { key: 'Now', label: n ? 'your current edits' : 'v' + S.baseVersion, effect: FX.normalizeEffect(clean(S.cur)) }] }) }, 'Compare with now'),
+        isCur ? null : h('button', { class: 'btn small', onclick: () => openCompare({ title: `v${v.version} and now`, viewOnly: true, options: [{ key: 'v' + v.version, label: v.message || ago(v.savedAt), effect: FX.normalizeEffect(v.effect) }, { key: 'Now', label: n ? 'your current edits' : 'v' + S.baseVersion, effect: FX.normalizeEffect(clean(S.cur)) }] }) }, 'Compare with now'),
         h('button', { class: 'btn small ghost', onclick: e => { details.hidden = !details.hidden; e.currentTarget.textContent = details.hidden ? 'What changed' : 'Hide'; } }, 'What changed'))));
   });
 }
@@ -1284,7 +1269,7 @@ function changeText(c, eff) {
   let what = c.path;
   if (head === 'palette') what = 'Color ' + key;
   else if (head === 'canvas') what = ({ frames: 'Frames', fps: 'Frame rate', size: 'Size (Smooth)', pixelSize: 'Size (Pixel)', mode: 'Style', loop: 'Plays', tile: 'Tiles', alphaCut: 'Edge cutoff', dither: 'Dither', pixelColors: 'Pixel colors' })[key] || key;
-  else if (head === 'seed') what = 'Random seed';
+  else if (head === 'seed') what = 'Randomness (Reroll)';
   else if (c.path === 'layer order') return 'Layer order changed';
   else {
     const l = eff && eff.layers.find(x => x.id === head);
@@ -1339,9 +1324,9 @@ function openCompare(cfg) {
   const comment = h('input', { class: 'tin', hidden: !cfg.proposal && !cfg.handoff, placeholder: cfg.proposal ? 'Why this one? What would you change? (optional)' : 'Optional note', 'aria-label': 'Comment' });
   const useBtn = h('button', { class: 'btn primary', disabled: true, onclick: () => finishCompare(ov, comment.value) }, 'Pick one above');
   const verb = cfg.picked ? 'Use ' : 'Choose ';
-  const select = (key, el) => { ov.selected = key; grid.querySelectorAll('.cell:not(.refcell)').forEach(x => x.setAttribute('aria-pressed', String(x === el))); useBtn.disabled = false; useBtn.textContent = verb + key; };
+  const select = (key, el) => { if (cfg.viewOnly) return; ov.selected = key; grid.querySelectorAll('.cell:not(.refcell)').forEach(x => x.setAttribute('aria-pressed', String(x === el))); useBtn.disabled = false; useBtn.textContent = verb + key; };
   const grid = h('div', { class: 'grid' }, cells.map(c => {
-    const el = h('button', { class: 'cell', 'aria-pressed': 'false', onclick: () => select(c.key, el) },
+    const el = h(cfg.viewOnly ? 'div' : 'button', { class: 'cell', 'aria-pressed': 'false', onclick: () => select(c.key, el) },
       c.canvas, h('div', { class: 'row' }, h('span', { class: 'k', text: c.key }), h('span', { class: 'cl', text: c.label + (cfg.picked === c.key ? ' · your pick' : '') })),
       c.detail ? h('div', { class: 'cd', title: c.detail, text: c.detail }) : null);
     c.el = el;
@@ -1359,7 +1344,7 @@ function openCompare(cfg) {
       h('button', { class: 'btn ghost', onclick: closeOverlay }, 'Close'),
       cfg.question ? h('p', { text: cfg.question }) : null, cfg.extra || null),
     h('div', { class: 'obody gut' }, grid),
-    h('div', { class: 'ofoot gut' }, comment, useBtn, cfg.proposal ? h('button', { class: 'btn', onclick: () => finishCompare(ov, comment.value, true) }, 'None of these') : null,
+    cfg.viewOnly ? null : h('div', { class: 'ofoot gut' }, comment, useBtn, cfg.proposal ? h('button', { class: 'btn', onclick: () => finishCompare(ov, comment.value, true) }, 'None of these') : null,
       cfg.handoff ? h('button', { class: 'btn claude', onclick: () => { const c = comment.value; closeOverlay(); cfg.handoff(c); } }, buildLabel()) : null));
   document.body.append(node);
   ov.node = node; S.overlay = ov; renderChoiceBar();
@@ -2043,37 +2028,31 @@ function updateHeader() {
   pill.title = (S.baseVersion ? `v${S.baseVersion} saved ${ago(m && m.savedAt)} by ${m && m.savedBy === 'claude' ? 'Claude' : 'you'}${m && m.message ? ': ' + m.message : ''}` : 'No saved version yet') + (n ? `. ${n} edit${n > 1 ? 's' : ''} on top, ${st}.` : '');
   const sb = $('saveBtn'); sb.disabled = !n || !S.db; sb.textContent = n ? `Save as v${S.baseVersion + 1}` : 'Save version';
   setFxName();
-  if (!$('saveDrawer').hidden) fillSaveDrawer();
 }
-function fillSaveDrawer() {
-  const d = changes(), ul = $('saveDiff'); ul.textContent = '';
-  $('saveTitle').textContent = `Save as v${S.baseVersion + 1} · ${d.length} change${d.length === 1 ? '' : 's'}`;
-  ul.append(...changeItems(S.base, S.cur));
+// One click saves: no name to type. History lists what each version changed.
+async function saveNow() {
+  const v = S.baseVersion + 1;
+  if (await saveVersion('')) toast(`Saved v${v}.`);
 }
-$('saveBtn').onclick = () => { const dr = $('saveDrawer'); dr.hidden = !dr.hidden; if (!dr.hidden) { fillSaveDrawer(); $('saveMsg').focus(); } };
-$('saveCancel').onclick = () => { $('saveDrawer').hidden = true; };
+$('saveBtn').onclick = saveNow;
 async function saveVersion(message) {
   if (!S.db || S.saving) return false;
   const d = changes(); if (!d.length) return true;
-  S.saving = true; $('saveGo').disabled = true;
+  S.saving = true; $('saveBtn').disabled = true;
   const v = S.baseVersion + 1, id = 'v' + String(v).padStart(4, '0');
   const doc = { effect: clean(S.cur), version: v, savedBy: 'you', message: message || '', savedAt: new Date().toISOString(), changes: d.slice(0, 200) };
   let ok = false;
   try {
     const existing = await item(id).get();
-    if (existing.exists) { toast(`v${v} was just saved elsewhere. Your edits are kept; save again to make v${v + 1}.`); S.saving = false; $('saveGo').disabled = false; return false; }
+    if (existing.exists) { toast(`v${v} was just saved elsewhere. Your edits are kept; save again to make v${v + 1}.`); S.saving = false; updateHeader(); return false; }
     await item(id).set(Object.assign({ kind: 'version', t: doc.savedAt }, doc));
     adoptBase(doc, true); ok = true;
     S.draft = { kind: 'draft', author: 'you', baseVersion: v, effect: null, changes: [], t: now() };
     item('draft').set(S.draft).catch(() => {});
   } catch (e) { toast('Save failed: ' + (e.code || e.message)); }
-  S.saving = false; $('saveGo').disabled = false;
+  S.saving = false; updateHeader();
   return ok;
 }
-$('saveGo').onclick = async () => {
-  const v = S.baseVersion + 1;
-  if (await saveVersion($('saveMsg').value.trim())) { $('saveDrawer').hidden = true; $('saveMsg').value = ''; toast(`Saved v${v}. Use "Send to Claude" when you want the next round.`); }
-};
 function adoptBase(doc, keepCur) {
   S.base = FX.normalizeEffect(doc.effect); S.baseVersion = doc.version || 0;
   S.baseMeta = { savedBy: doc.savedBy, savedAt: doc.savedAt, message: doc.message };
@@ -2154,6 +2133,7 @@ $('prevBtn').onclick = () => { setPlaying(false); setFrame(S.frame - 1); };
 $('nextBtn').onclick = () => { setPlaying(false); setFrame(S.frame + 1); };
 $('scrub').addEventListener('input', e => { setPlaying(false); setFrame(+e.target.value); });
 $('speed').onchange = e => setSpeed(e.target.value);
+$('rerollBtn').onclick = () => { if (!S.cur) return; S.cur.seed = Math.floor(Math.random() * 9999) + 1; edited(); };
 $('actualBtn').onclick = () => { S.actual = !S.actual; $('actualBtn').setAttribute('aria-pressed', String(S.actual)); layoutStage(); };
 // On narrow screens the pinned preview steps aside while you type, and sheets ride above the keyboard.
 const TYPING = 'input:not([type]), input[type="text"], input[type="number"], textarea';

@@ -8,8 +8,8 @@ specific: a layer, a parameter, a frame, a pixel, a version. No vague hints, no 
 ## The loop
 1. Claude makes or changes an effect and saves it as a new version in the Studio.
 2. The artist opens the Studio, tweaks sliders and colors, pins notes on frames, answers Choices.
-   Every edit is autosaved (the `draft` item) and the effect reopens as it was left; a saved
-   version is a named checkpoint on top of that.
+   Every edit is autosaved (the `draft` item) and the effect reopens as it was left; **Save** makes a
+   version in one click (no name or message; History lists what each version changed).
 3. The artist hands work to a round (or says so in chat): **Have Claude build it properly** under any
    Ask's options (sends the ask, what the in-page Claude tried and the artist's note), or **Send to
    Claude** in the line under the Ask box that appears when notes or answered Choices are waiting. With
@@ -104,13 +104,17 @@ the engines). It catches regressions that single-effect checks miss.
   copy in its items (doc `group`: `{gid, name, direction, colors, members: [{id, name}]}`) so a round's dump
   has it and `round.mjs inspect` prints a GROUP line: keep new versions true to the direction and colors,
   and look at the other members (their items, or the thumbnails on their index docs) when matching. Layout is built for the narrow side panel: the
-  preview stays pinned while controls scroll, and all six tabs (Edit, Colors, Choices, Notes,
-  Images, History) fit without scrolling sideways.
+  preview stays pinned while controls scroll, and all five tabs (Edit, Colors, Choices,
+  Images, History) fit without scrolling sideways. There is no Notes tab: a note is a pin on the
+  preview (click the preview to pin one; pins show near their frame, dots on the timeline mark them),
+  and clicking a pin opens it in place with Claude's reply, **Mark resolved**/**Reopen** and **Delete**
+  (status `dismissed`). The latest round's `reply.message` shows at the top of History.
   Artist-facing rules (from the artist): American spelling ("color"); no measurement UI (metrics,
   checks and budgets are for Claude: Ask's prompt, rounds, tools); nothing is lost by navigating
   (autosave) and deleting is the way out. Edit tab: a folded **Effect** panel (name, group, **Style** Smooth/Pixel
-  with one **Size** row for that style, frames, frame rate, **Plays** once/loops, tiles; Pixel colors, Dither and
-  Edge cutoff only in Pixel style; seed, downloads), then layers. Style is part of the effect (an edit), not a
+  with one **Size** row for that style, frames, frame rate, **Plays** once/loops, tiles; Pixel colors and
+  Edge cutoff only in Pixel style; downloads), then layers. `canvas.dither` has no control (on by
+  default; Claude may set it); the seed is the **Reroll** button under the preview (an undoable edit). Style is part of the effect (an edit), not a
   view option; the preview enlarges Smooth effects smoothly and Pixel effects with hard pixel edges, always
   replays, and is either fitted to the space or **Actual size** (one effect pixel per screen pixel). Deleting an effect (in the
   Gallery) removes every item plus the index doc. Selecting a layer **highlights** its pixels on the stage (the effect is also
@@ -118,8 +122,8 @@ the engines). It catches regressions that single-effect checks miss.
   for what they do: **glow** (`add`), **paint** (`normal`), **rework** (`replace`). **Undo/redo**
   (header, Ctrl+Z / Ctrl+Shift+Z): every committed edit is a step, 60 kept per visit. **History**:
   Now (edits on top of the version, discard), Recent edits (undo to any step), then every version
-  with a four-frame strip, "Go back to this" (undoable) and "Compare with now". Compare views have
-  play/pause, frame steps and speed.
+  with a four-frame strip, "Go back to this" (undoable) and "Compare with now" (view only:
+  `openCompare({viewOnly: true})` has no pick). Compare views have play/pause, frame steps and speed.
 - **Studio database**: ONE collection per effect, `effects/<id>/items`, one document per item; on disk
   `<data>/effects/<id>/items/<doc>.json` (index docs `<data>/effects/<id>.json`, groups
   `<data>/groups/<gid>.json`, images `<data>/assets/<assetId>.<ext>`).
@@ -127,7 +131,7 @@ the engines). It catches regressions that single-effect checks miss.
   - `version` (doc `v0001`…): `{version, effect, savedBy, message, savedAt, changes}`. The
     newest is current. Versions are only ever created, never overwritten.
   - `note` (doc `n-…`): pinned note `{text, tags, frame, x, y, size, layer, hits, params,
-    baseVersion, unsaved, mode, status: open|addressed|dismissed}`. `hits` is the exact
+    baseVersion, unsaved, mode, status: open|addressed|dismissed}` (`dismissed`: the artist deleted it). `hits` is the exact
     per-layer share at that pixel; `unsaved` lists edits not yet saved at the time.
   - `ask` (doc `a-…`): an in-page Ask Claude request and what was picked.
   - `proposal` (doc `p0003-…`): a Choice `{title, question, options: [{key, label, effect, facts}],
@@ -178,7 +182,7 @@ the engines). It catches regressions that single-effect checks miss.
 - **Pixel mode colors** (`canvas.pixelColors`, Effect panel "Pixel colors"): `drawn` (default) locks to the
   named palette + hex colors set on layers + the colors drawn in the effect's sprites (all of them, or a
   median-cut 32 for HD sprites); `palette` = named palette only; `free` = no lock. Matching is perceptual
-  (OKLab, hue weighted), and with `dither` on, tones between two colors (a flash fading, light falloff)
+  (OKLab, hue weighted), and with `dither` on (default; no Studio control), tones between two colors (a flash fading, light falloff)
   become an ordered dither of the pair. Layer types whose colors are data (`dataColors`: normals) are
   never locked. Before v17 the lock used only the named palette, so sprites changed color in Pixel mode.
 - **Sprites**: items of kind `source` `{sid, name, data: PNG data URL ≤256 px, cols?, rows?, frames?}`
