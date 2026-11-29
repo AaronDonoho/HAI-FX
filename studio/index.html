@@ -130,6 +130,16 @@ select.tin { padding: 3px 4px; }
 .ask label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #cdb6f5; }
 .ask .row .tin { flex: 1 1 180px; }
 .ask .status { color: var(--muted); font-size: 12px; }
+.ask #agentSel { flex: 0 1 108px; min-width: 0; }
+#askJobs { display: flex; flex-direction: column; gap: 6px; }
+#askJobs:empty { display: none; }
+.job { display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); font-size: 12px; }
+.job .row { gap: 6px; flex-wrap: nowrap; align-items: center; }
+.job .jt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.job .js { flex: 1; min-width: 0; }
+.job .x { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 15px; padding: 0 2px; }
+.pill.jobs { cursor: pointer; color: #cdb6f5; border-color: var(--claude); }
+.gbusy { position: absolute; top: 6px; left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--claude); color: #fff; font-size: 10.5px; font-weight: 600; }
 .tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 2; }
 @media (max-width: 899px) { .tabs { position: static; } }
 .tabs button { flex: 1 1 auto; background: none; border: 0; border-bottom: 2px solid transparent; padding: 9px 6px 7px; color: var(--muted); font-weight: 500; }
@@ -201,7 +211,7 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
 .gal .grid { grid-template-columns: repeat(auto-fill, minmax(min(46%, 168px), 1fr)); margin-bottom: 16px; }
 .gcard { background: var(--panel); border: 2px solid var(--line); border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .gcard.cur { border-color: var(--accent); }
-.gcard > button.open { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 6px; min-width: 0; border-radius: 4px; }
+.gcard > button.open { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 6px; min-width: 0; border-radius: 4px; position: relative; }
 .gcard > button.open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .gthumb { width: 100%; aspect-ratio: 1; border-radius: 4px; background-color: #14121a; background-repeat: no-repeat; background-size: 800% 100%; image-rendering: pixelated; animation: gstrip 1s steps(8) infinite; }
 .gthumb.wait { animation: none; background-image: none; display: grid; place-items: center; color: var(--faint); font-size: 11px; }
@@ -260,6 +270,7 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
     <div class="mark">HAI<span>·FX</span></div>
     <button class="fxname" id="fxBtn" title="All effects" aria-label="Open the gallery of effects"><span class="gi" aria-hidden="true">▦</span><span id="fxBtnName">Effects</span></button>
     <span class="pill" id="verPill"><span class="dot"></span><span>Loading…</span></span>
+    <button class="pill jobs" id="jobsPill" hidden></button>
     <div class="spacer"></div>
     <button class="ibtn" id="undoBtn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
     <button class="ibtn" id="redoBtn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>↷</button>
@@ -313,8 +324,10 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
         <label for="askText">Ask Claude</label>
         <div class="row">
           <input class="tin" id="askText" placeholder="Describe a change">
+          <select class="tin" id="agentSel" aria-label="Who answers" hidden></select>
           <button class="btn claude" id="askBtn">Ask</button>
         </div>
+        <div id="askJobs"></div>
         <div class="status" id="askStatus"></div>
         <div class="status" id="roundLine" hidden></div>
       </div>
@@ -338,8 +351,8 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
 (function () {
 'use strict';
 const FX = window.FXCore;
-const HASH = (location.hash || '').replace('#', '').split('?');
-const EID = HASH[0].replace(/[^a-z0-9_-]/gi, '') || 'explosion';
+let HASH = (location.hash || '').replace('#', '').split('?');
+let EID = HASH[0].replace(/[^a-z0-9_-]/gi, '') || 'explosion';
 // "#id?ask=…": a new effect described in words; the ask runs once the effect has loaded
 let PENDING_ASK = (() => { try { return new URLSearchParams(HASH[1] || '').get('ask') || ''; } catch (e) { return ''; } })();
 const $ = id => document.getElementById(id);
@@ -348,7 +361,7 @@ const QUICK = ['too fast', 'too slow', 'too bright', 'too dim', 'too big', 'too 
 const ASSET_RE = /^[0-9a-f]{32}$/i;
 // Everything for an effect lives in ONE collection, one document per item, each with a `kind`
 // and a `t` timestamp updated on every write, so Claude reads a whole round with one query.
-const ITEMS = `effects/${EID}/items`;
+let ITEMS = `effects/${EID}/items`;
 const now = () => new Date().toISOString();
 const newId = p => p + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const item = id => S.db.doc(ITEMS + '/' + id);
@@ -1004,6 +1017,7 @@ function writeIndex(patch) {
 async function deleteEffect(id) {
   if (!S.db) return false;
   const cur = id === EID;
+  for (const j of S.jobs.values()) if (j.eid === id) { j.cancelled = true; j.ctl.abort(); }
   if (cur) { clearTimeout(draftTimer); S.deleting = true; }
   try {
     const ids = cur ? S.allIds : (await S.db.collection(`effects/${id}/items`).limit(1000).get()).docs.map(d => d.id);
@@ -1012,7 +1026,11 @@ async function deleteEffect(id) {
     if (shipped) await S.db.doc('effects/' + id).set({ kind: 'index', name: shipped.name, hidden: true, t: now() });
     else await S.db.doc('effects/' + id).delete();
   } catch (e) { if (cur) S.deleting = false; toast('Could not delete: ' + (e.code || e.message)); return false; }
-  if (cur) { store.set('gallery', '1'); location.hash = ''; location.reload(); }
+  if (cur) {
+    // the open effect is gone: open the most recent one left, with the gallery on top
+    const next = S.effects.find(x => x.id !== id && !x.hidden) || S.templates.find(t => t.id !== id && !S.effects.some(x => x.id === t.id && x.hidden));
+    await loadEffect(next ? next.id : 'explosion'); openGallery();
+  }
   return true;
 }
 function moveLayer(i, d) { const L = S.cur.layers; const j = i + d; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; edited(); }
@@ -1109,7 +1127,7 @@ function tabChoices(body) {
   const asks = S.notes.filter(n => n.kind === 'ask' && n.status !== 'cancelled');
   if (asks.length) body.append(h('div', { class: 'sec' }, h('h3', { text: 'Your Ask Claude requests' })));
   for (const a of asks) {
-    const has = Array.isArray(a.options) && a.options.length, live = a.status === 'running' && a.id === S.askId;
+    const has = Array.isArray(a.options) && a.options.length, live = a.status === 'running' && S.jobs.has(a.id) && !S.jobs.get(a.id).end;
     const state = live ? 'asking now…' : a.status === 'running' ? 'stopped when the page slept' : a.status === 'failed' ? 'did not finish' : a.picked ? `you chose ${a.picked}` : a.handedOff ? 'sent to Claude' : has ? `${a.options.length} options waiting` : 'no usable options';
     body.append(h('div', { class: 'card' },
       h('div', { class: 'meta' }, h('span', { class: 'dot ' + (has && !a.picked ? 'claude' : a.status === 'failed' || (a.status === 'running' && !live) ? 'warn' : 'ok') }), h('span', { text: ago(a.createdAt) }), h('span', { text: state })),
@@ -1129,7 +1147,7 @@ function openAsk(a, live) {
   openCompare({
     title: 'Your ask: ' + String(a.text).slice(0, 80),
     question: (a.reply ? String(a.reply).replace(/^Claude \(in page\): /, 'Claude understood: ') : '') + (cannot ? ` These are approximations; the full version needs: ${cannot}` : ''),
-    picked: a.picked || undefined, handoff: comment => handoff(a, comment),
+    picked: a.picked || undefined, handoff: comment => buildIt(a, comment),
     options: [{ key: 'A', label: a.picked ? 'Starting point' : 'Current', effect: base }].concat(opts.map(o => ({ key: o.key, label: o.label, effect: o.effect, detail: changeLines(base, o.effect).join(' · ') }))),
     onPick: (cell, comment) => {
       const ch = cell && opts.find(o => o.key === cell.key);
@@ -1369,7 +1387,7 @@ function openCompare(cfg) {
       cfg.question ? h('p', { text: cfg.question }) : null, cfg.extra || null),
     h('div', { class: 'obody gut' }, grid),
     h('div', { class: 'ofoot gut' }, comment, useBtn, cfg.proposal ? h('button', { class: 'btn', onclick: () => finishCompare(ov, comment.value, true) }, 'None of these') : null,
-      cfg.handoff ? h('button', { class: 'btn claude', onclick: () => { const c = comment.value; closeOverlay(); cfg.handoff(c); } }, 'Have Claude build it properly') : null));
+      cfg.handoff ? h('button', { class: 'btn claude', onclick: () => { const c = comment.value; closeOverlay(); cfg.handoff(c); } }, buildLabel()) : null));
   document.body.append(node);
   ov.node = node; S.overlay = ov; renderChoiceBar();
   const pre = cells.find(c => c.key === cfg.picked);
@@ -1479,7 +1497,7 @@ function sanitizePatch(patch, eff, why) {
     const n0 = Object.keys(out).length;
     if (spec.type === 'ease') { if (FX.EASE[v]) out[k] = v; }
     else if (spec.type === 'color') { if (typeof v === 'string' && pal[v]) out[k] = v; else { why.push(`${k}: "${v}" is not a palette slot (add "palette.${v}": "#rrggbb")`); continue; } }
-    else if (spec.type === 'source') { if (typeof v === 'string' && S.sources[v]) out[k] = v; }
+    else if (spec.type === 'source') { if (typeof v === 'string' && SRC()[v]) out[k] = v; }
     else if (spec.type === 'code') { if (typeof v === 'string' && v.length < 12000) out[k] = v; }
     else if (spec.type === 'text') { if (typeof v === 'string') out[k] = v.slice(0, 120); }
     else if (typeof v === 'number' && isFinite(v)) {
@@ -1527,7 +1545,7 @@ function applyAskOption(base, o, why) {
 // ---- what in-page Claude can see: compact brightness maps, stats, and a contact sheet image
 const RAMP = ' .:-=+*#%@';
 function frameLook(effect, f) {
-  const r = FX.renderFrame(effect, f, { sources: S.sources }), N = r.size, d = r.data, cols = 32, rows = 16;
+  const r = FX.renderFrame(effect, f, { sources: SRC() }), N = r.size, d = r.data, cols = 32, rows = 16;
   let cov = 0, wr = 0, wg = 0, wb = 0, wa = 0;
   for (let i = 0; i < d.length; i += 4) { const a = d[i + 3] / 255; if (a > 0.1) cov++; wr += d[i] * a; wg += d[i + 1] * a; wb += d[i + 2] * a; wa += a; }
   const lines = [];
@@ -1551,14 +1569,14 @@ function seamsOf(effect) {
   const e = FX.normalizeEffect(effect), all = [], per = {};
   let N = 0;
   for (const f of sampleFrames(e.canvas.frames, 8)) {
-    const r = FX.renderLayers(e, f, { sources: S.sources }); N = r.size;
+    const r = FX.renderLayers(e, f, { sources: SRC() }); N = r.size;
     all.push(straight8(FX.flatten(r.size, r.layers, null)));
     for (const L of r.layers) (per[L.id] = per[L.id] || []).push(straight8(L.buf));
   }
   const u = v => +(v / N * 2 - 1).toFixed(2);
   return FX.findSeams(all, N).map(sm => {
     const by = Object.keys(per).filter(id => FX.findSeams(per[id], N, { ratio: 1.5, max: 12 }).some(x => x.dir === sm.dir && Math.abs(x.at - sm.at) <= 1)).map(id => {
-      const l = e.layers.find(x => x.id === id), src = l && l.params.source && S.sources[l.params.source];
+      const l = e.layers.find(x => x.id === id), src = l && l.params.source && SRC()[l.params.source];
       if (!src || (l.type === 'cycle' && Math.round(l.params.mode || 0) !== 0)) return id;
       const sz = Math.max(src.w / ((src.grid && src.grid.cols) || 1), src.h / ((src.grid && src.grid.rows) || 1)), sc = l.params.scale || 1;
       const off = sm.dir === 'row' ? (l.params.offsetY || 0) : (l.params.offsetX || 0), v = (sm.at / N - 0.5 - off * 0.5) / sc + 0.5;
@@ -1573,7 +1591,7 @@ function lookCloser(base, input) {
   const x0 = Math.max(0, Math.round(+input.x || 0)), y0 = Math.max(0, Math.round(+input.y || 0)), w = Math.max(1, Math.min(16, Math.round(+input.w || 12))), hh = Math.max(1, Math.min(16, Math.round(+input.h || 12)));
   const x = input.option ? applyAskOption(base, input.option) : null, e = FX.normalizeEffect(x ? x.effect : base);
   const f = Math.max(0, Math.min(e.canvas.frames - 1, Math.round(+input.frame || 0)));
-  const r = FX.renderLayers(e, f, { sources: S.sources }), N = r.size, img = straight8(FX.flatten(N, r.layers, null));
+  const r = FX.renderLayers(e, f, { sources: SRC() }), N = r.size, img = straight8(FX.flatten(N, r.layers, null));
   const letters = r.layers.map((L, i) => String.fromCharCode(65 + (i % 26))), rows = [], owners = [];
   for (let y = y0; y < Math.min(N, y0 + hh); y++) {
     const cs = [], os = [];
@@ -1608,7 +1626,7 @@ async function contactSheet(effect) {
   c.width = N * fr.length; c.height = N;
   const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
   fr.forEach((f, i) => {
-    const r = FX.renderFrame(e, f, { bg: [0, 0, 0], sources: S.sources }), t = document.createElement('canvas'); t.width = t.height = r.size;
+    const r = FX.renderFrame(e, f, { bg: [0, 0, 0], sources: SRC() }), t = document.createElement('canvas'); t.width = t.height = r.size;
     t.getContext('2d').putImageData(new ImageData(r.data, r.size, r.size), 0, 0);
     g.imageSmoothingEnabled = e.canvas.mode !== 'pixel'; g.drawImage(t, i * N, 0, N, N);
   });
@@ -1624,7 +1642,7 @@ async function optionSheet(base, opts) {
     const e = FX.normalizeEffect(row.effect), y = r * (N + L);
     g.fillStyle = '#ddd'; g.fillText(row.key + '  ' + String(row.label).slice(0, 60), 4, y + 3);
     lookFrames(e).forEach((f, i) => {
-      const fr = FX.renderFrame(e, f, { bg: [0, 0, 0], sources: S.sources }), t = document.createElement('canvas'); t.width = t.height = fr.size;
+      const fr = FX.renderFrame(e, f, { bg: [0, 0, 0], sources: SRC() }), t = document.createElement('canvas'); t.width = t.height = fr.size;
       t.getContext('2d').putImageData(new ImageData(fr.data, fr.size, fr.size), 0, 0);
       g.imageSmoothingEnabled = e.canvas.mode !== 'pixel'; g.drawImage(t, i * N, y + L, N, N);
     });
@@ -1632,10 +1650,11 @@ async function optionSheet(base, opts) {
   return new Promise(res => c.toBlob(b => res(b), 'image/png'));
 }
 function dataUrlBlob(u) { const [h0, b64] = String(u).split(','); const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: (/data:([^;]+)/.exec(h0) || [])[1] || 'image/jpeg' }); }
-function askPrompt(ask) {
-  const e = clean(S.cur);
-  const m = S.metrics ? S.metrics.summary : null;
-  const sprites = Object.entries(S.sources).map(([k, v]) => k + (v.grid ? ` (animated sheet, ${v.grid.frames} frames)` : '')).join(', ');
+function askPrompt(ask, cx, kind) {
+  const e = clean(cx.cur);
+  const m = cx.metrics;
+  const sprites = Object.entries(cx.sources).map(([k, v]) => k + (v.grid ? ` (animated sheet, ${v.grid.frames} frames)` : '')).join(', ');
+  const tried = kind === 'build' && cx.prior && (cx.prior.options || []).length ? cx.prior.options.map(o => JSON.stringify(o.label)).join(', ') : '';
   return [
     'You edit a 2D game visual effect (rendered to a sprite-sheet animation and live shaders) for an artist. The effect is a stack of layers drawn bottom to top; each layer has typed parameters.',
     'Units: time in frames at ' + e.canvas.fps + ' fps over ' + e.canvas.frames + ' frames (loop: ' + !!e.canvas.loop + '); distance in "u" where 1u is half the frame width, x right, y down, 0,0 = center. Color parameters name palette slots.',
@@ -1643,18 +1662,21 @@ function askPrompt(ask) {
     'Current layers, bottom to top: ' + JSON.stringify(e.layers.map(l => ({ id: l.id, type: l.type, label: l.label, blend: l.blend, params: l.params }))),
     'Palette: ' + JSON.stringify(e.palette) + (sprites ? '. Sprites available for "source" parameters: ' + sprites : '. No sprites are uploaded yet.'),
     m ? 'Measured now: brightness peaks at frame ' + m.peakFrame + ', visible until frame ' + m.fadeFrame + ', reaches ' + m.maxRadius + 'u, max coverage ' + Math.round(m.maxCoverage * 100) + '%.' : '',
-    S.refs.length ? 'The artist\'s reference images are captioned: ' + S.refs.map(r => JSON.stringify(refName(r))).join('; ') : '',
-    S.askSeams && S.askSeams.length ? 'Seams found in the effect now (hard lines that stay put): ' + S.askSeams.map(x => `${x.line}: ${x.strength}; drawn by ${x.drawnBy.join(', ') || 'the layers together'}`).join(' | ') +
+    cx.refs.length ? 'The artist\'s reference images are captioned: ' + cx.refs.map(r => JSON.stringify(refName(r))).join('; ') : '',
+    cx.seams && cx.seams.length ? 'Seams found in the effect now (hard lines that stay put): ' + cx.seams.map(x => `${x.line}: ${x.strength}; drawn by ${x.drawnBy.join(', ') || 'the layers together'}`).join(' | ') +
       '. A seam drawn by a sprite-based layer at a fixed place in its sprite comes from the sprite\'s own pixels: no setting removes it; say so in "cannot", naming the sprite and its row or column, and give options that soften it meanwhile if any.' : '',
-    (() => { const open = S.notes.filter(n => n.kind !== 'ask' && n.status === 'open').slice(0, 8); return open.length ? 'The artist\'s open notes, pinned on frames: ' + open.map(n => `"${String(n.text || n.tags || '').slice(0, 140)}" at frame ${n.frame}, pixel (${Math.round(n.x)}, ${Math.round(n.y)}) of ${n.size}${n.layer ? ', on layer ' + n.layer : ''}${n.hits && n.hits.length ? ' (drawn by ' + n.hits.map(x => `${x.id} ${Math.round(x.share * 100)}%`).join(', ') + ')' : ''}`).join('; ') : ''; })(),
+    cx.notes.length ? 'The artist\'s open notes, pinned on frames: ' + cx.notes.map(n => `"${String(n.text || n.tags || '').slice(0, 140)}" at frame ${n.frame}, pixel (${Math.round(n.x)}, ${Math.round(n.y)}) of ${n.size}${n.layer ? ', on layer ' + n.layer : ''}${n.hits && n.hits.length ? ' (drawn by ' + n.hits.map(x => `${x.id} ${Math.round(x.share * 100)}%`).join(', ') + ')' : ''}`).join('; ') : '',
     'The artist asks: ' + JSON.stringify(ask),
-    groupPrompt(),
-    S.askSees ? S.askSees : '',
+    groupPrompt(cx.eid),
+    cx.sees || '',
     e.layers.length ? '' : 'The effect is empty: build it from scratch with added layers.',
-    'Give three different ways to do it, from conservative to bold. You may change parameters, add layers of any type above (e.g. sparks with negative gravity for rising particles), remove layers, and reorder them (e.g. move a layer to the bottom to make it a background). Layers can be confined to an area and gpu layers wrapped around a circle. When no layer type draws the shape or motion asked for, write a custom shader layer (type "shader", rules above): that is how new looks get made here, so do it rather than settle for a weak approximation; name its sliders in params.names.',
+    kind === 'build' ? 'This is the careful pass on this request' + (tried ? ' (a quick try gave ' + tried + ', which the artist did not take)' : '') + '. Take as many steps as you need: preview every option, look at it, and fix what is wrong before answering. Give one to three options; one excellent option beats three weak ones.'
+      : 'Give three different ways to do it, from conservative to bold.',
+    'You may change parameters, add layers of any type above (e.g. sparks with negative gravity for rising particles), remove layers, and reorder them (e.g. move a layer to the bottom to make it a background). Layers can be confined to an area and gpu layers wrapped around a circle. When no layer type draws the shape or motion asked for, write a custom shader layer (type "shader", rules above): that is how new looks get made here, so do it rather than settle for a weak approximation; name its sliders in params.names.',
     'Only if even a custom shader cannot deliver it (it would need to distort the layers below it, a 3D model, or sound), also fill "cannot" with one sentence naming the missing capability so a developer can build it; still give your best approximations as options.',
-    S.askTools ? 'You have tools. preview_option applies an option exactly as the page will, renders it, and tells you what changed, what was ignored and why, shader compile errors, brightness maps of four frames, and any seams. Call it for each of your options (in one round), check the result does what the artist asked, fix what is wrong (preview again if needed), then answer. Never answer with an option you have not previewed. look_closer returns the exact pixels of a small area of one frame and which layer draws each: use it to check a seam, a note or a detail.' : '',
-    'Reply with only JSON: {"understood": "one sentence restating the ask in concrete terms", "cannot": "" , "options": [{"label": "under 60 characters", "patch": {"layerId.param": value, "palette.slot": "#rrggbb"}, "add": [{"type": "sparks", "id": "bubbles", "label": "Bubbles", "params": {"count": 30}, "position": "top" | "bottom", "below": "layerId", "above": "layerId"}, {"type": "shader", "id": "ring", "params": {"code": "vec4 fx(vec2 uv) { ... }", "names": "Radius,Width", "a": 0.4}}], "remove": ["layerId"], "move": [{"id": "layerId", "position": "bottom"}]}, ...three options]}. Omit add/remove/move when unused.',
+    cx.tools ? 'You have tools. preview_option applies an option exactly as the page will, renders it, and tells you what changed, what was ignored and why, shader compile errors, brightness maps of four frames, and any seams. Call it for each of your options (in one round), check the result does what the artist asked, fix what is wrong (preview again if needed), then answer. Never answer with an option you have not previewed. look_closer returns the exact pixels of a small area of one frame and which layer draws each: use it to check a seam, a note or a detail.' +
+      (cx.see ? ' see_option renders an option and returns the image itself: look at each option with it before answering.' : '') : '',
+    'Reply with only JSON: {"understood": "one sentence restating the ask in concrete terms", "cannot": "" , "options": [{"label": "under 60 characters", "patch": {"layerId.param": value, "palette.slot": "#rrggbb"}, "add": [{"type": "sparks", "id": "bubbles", "label": "Bubbles", "params": {"count": 30}, "position": "top" | "bottom", "below": "layerId", "above": "layerId"}, {"type": "shader", "id": "ring", "params": {"code": "vec4 fx(vec2 uv) { ... }", "names": "Radius,Width", "a": 0.4}}], "remove": ["layerId"], "move": [{"id": "layerId", "position": "bottom"}]}, ...]}. Omit add/remove/move when unused.',
   ].filter(Boolean).join('\n\n');
 }
 // Hand an ask to a round: the Claude session with the whole project (full renders, searches, new
@@ -1664,77 +1686,186 @@ async function handoff(a, comment) {
   if (ok && a.id) updateAsk(a.id, { status: 'open', handedOff: true, comment: comment || a.comment || '' });
   return ok;
 }
+// "Build it properly": a round in Claude's session, or, when the artist works with their own agent, a careful
+// pass by that agent (more steps, and see_option to look at what it makes).
+const mine = () => !!(S.mcp && S.agent === 'mine');
+const buildLabel = () => `Have ${mine() ? agentLabel() : 'Claude'} build it properly`;
+function buildIt(a, comment) {
+  if (!mine()) return handoff(a, comment);
+  if (a.id) updateAsk(a.id, { status: 'open', handedOff: true, comment: comment || '' });
+  return runAsk({ text: a.text + (comment ? '\nThe artist adds: ' + comment : ''), kind: 'build', backend: 'mine', prior: a, base: a.base });
+}
 // ---- Asks are saved from the moment they start (status running → open with options → addressed),
 // so options never live only in page memory: a reload, a second ask or a sleeping phone loses nothing.
-const updateAsk = (id, fields) => (S.db ? item(id).update(Object.assign({}, fields, { t: now() })).catch(() => {}) : Promise.resolve());
-// one call to Claude: tools, images and tier as the view allows; returns {res, opts}
-async function askOnce(ask, started, ctl, awake) {
-  const lim = S.sample.limits ? await S.sample.limits().catch(() => ({})) : {};
+const updateAsk = (id, fields, items) => (S.db ? S.db.doc((items || ITEMS) + '/' + id).update(Object.assign({}, fields, { t: now() })).catch(() => {}) : Promise.resolve());
+
+// ---- Asks run as jobs, several at once. Each carries its own context (the effect it started on, its
+// sprites, references, notes, group and database path), so it keeps going while the artist opens other effects.
+S.jobs = new Map();
+let AX = null; // the job context being rendered right now; set only around synchronous renders
+const SRC = () => (AX ? AX.sources : S.sources);
+const inCx = (cx, f) => { const o = AX; AX = cx; try { return f(); } finally { AX = o; } };
+function askContext(base) {
+  return { eid: EID, items: ITEMS, name: S.cur.name || EID, cur: base, baseVersion: S.baseVersion, sources: S.sources, refs: S.refs.slice(), ref: S.sideRef || S.refs[0] || null,
+    notes: S.notes.filter(n => n.kind !== 'ask' && n.status === 'open').slice(0, 8), metrics: S.metrics ? S.metrics.summary : null, group: groupOf(EID), seams: [], sees: '', tools: false, see: false };
+}
+const who = j => (j.backend === 'claude' ? 'Claude' : agentLabel());
+function setJob(job, text, phase) { job.status = text; if (phase) job.phase = phase; renderJobs(); }
+// The Ask box lists this effect's jobs; the header counts the ones working on other effects (the gallery marks them).
+function renderJobs(changed) {
+  const box = $('askJobs'); if (!box) return;
+  box.textContent = '';
+  for (const j of S.jobs.values()) {
+    if (j.eid !== EID) continue;
+    const btns = j.end ? j.end.actions.map(a => h('button', { class: 'btn small ' + (a.cls || 'ghost'), onclick: a.run }, a.label))
+      : [j.restartOffer ? h('button', { class: 'btn small', onclick: () => { j.restart = true; j.ctl.abort(); } }, 'Restart') : null,
+        h('button', { class: 'btn small ghost', onclick: () => { if (j.phase !== 'looking') j.cancelled = true; j.ctl.abort(); } }, j.phase === 'looking' ? 'Show now' : 'Stop')];
+    box.append(h('div', { class: 'job' },
+      h('div', { class: 'row' }, h('span', { class: 'dot ' + (j.end ? 'warn' : 'claude') }), h('span', { class: 'jt', text: j.text }),
+        j.end ? h('button', { class: 'x', 'aria-label': 'Dismiss', onclick: () => { S.jobs.delete(j.id); renderJobs(true); } }, '×') : null),
+      h('div', { class: 'row' }, h('span', { class: 'muted js', text: j.end ? j.end.msg : j.status }), ...btns)));
+  }
+  const away = [...S.jobs.values()].filter(j => j.eid !== EID && !j.end).length, pill = $('jobsPill');
+  if (pill) { pill.hidden = !away; pill.textContent = `${away} working elsewhere`; }
+  if (changed && S.overlay && S.overlay.kind === 'gallery') S.overlay.refresh();
+}
+const busyOn = id => [...S.jobs.values()].some(j => j.eid === id && !j.end);
+
+// Who answers: Claude in the page (`sample`), or the artist's own agent: any harness and model behind an MCP
+// server that speaks the HAI-FX agent protocol (agent/PROTOCOL.md; agent/hai-fx-agent.mjs is a ready adapter).
+const AGENT_SERVERS = ['host:hai-fx-agent', 'HAI-FX Agent'];
+S.agent = store.get('agent') === 'mine' ? 'mine' : 'claude';
+const agentLabel = () => store.get('agentLabel') || 'my agent';
+function renderAgentPick() {
+  const sel = $('agentSel'); if (!sel) return;
+  sel.textContent = ''; sel.hidden = !S.mcp;
+  sel.append(h('option', { value: 'claude', text: 'Claude' }), h('option', { value: 'mine', text: agentLabel() }));
+  sel.value = mine() ? 'mine' : 'claude';
+}
+$('agentSel').onchange = e => { S.agent = e.target.value; store.set('agent', S.agent); };
+async function agentCall(input, signal) {
+  for (const sv of S.agentServer ? [S.agentServer] : AGENT_SERVERS) {
+    try { const r = await S.mcp.callTool(sv, 'fx_agent', input, Object.assign({ cache: false }, signal ? { signal } : {})); S.agentServer = sv; return r.payload; }
+    catch (e) { if (e.code !== 'server_not_connected' && e.code !== 'not_in_manifest') throw e; }
+  }
+  throw Object.assign(new Error('no agent'), { code: 'agent_missing' });
+}
+const blobB64 = b => new Promise((res, rej) => { const f = new FileReader(); f.onload = () => res({ mediaType: b.type || 'image/png', data: String(f.result).split(',')[1] }); f.onerror = rej; f.readAsDataURL(b); });
+const sleepFor = (ms, signal) => new Promise((res, rej) => { const t = setTimeout(res, ms); if (signal) signal.addEventListener('abort', () => { clearTimeout(t); rej(Object.assign(new Error('cancelled'), { code: 'cancelled' })); }, { once: true }); });
+function parseAnswer(a) {
+  if (a && typeof a === 'object') return a;
+  const t = String(a || ''), i = t.indexOf('{'), j = t.lastIndexOf('}');
+  try { return JSON.parse(t.slice(i, j + 1)); } catch (e) { throw Object.assign(new Error('unreadable answer'), { code: 'invalid_json' }); }
+}
+// One model call for a job: prompt, images and page tools in; the JSON answer out. With the artist's agent the page
+// drives the protocol: start, then run the tools it calls and continue, or poll while it thinks, until done.
+async function think(job, prompt, o) {
+  const images = (o && o.images) || [], tools = (o && o.tools) || [], signal = job.ctl.signal;
+  if (job.backend === 'claude') return S.sample.json(prompt, Object.assign({ signal, modelTier: job.tier, cache: false }, images.length ? { images } : {}, tools.length ? { tools } : {}));
+  const id = job.id + '.' + (++job.calls);
+  const stop = () => { agentCall({ op: 'cancel', job: id }).catch(() => {}); };
+  signal.addEventListener('abort', stop, { once: true });
+  try {
+    let out = await agentCall({ op: 'start', job: id, kind: job.kind, effect: job.eid, prompt, answer: 'json', images: await Promise.all(images.map(blobB64)),
+      tools: tools.map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })) }, signal);
+    for (let step = 0; step < 400; step++) {
+      const state = out && out.state !== undefined ? { state: out.state } : {};
+      if (out && out.agent && out.agent.name && store.get('agentLabel') !== String(out.agent.name).slice(0, 28)) { store.set('agentLabel', String(out.agent.name).slice(0, 28)); renderAgentPick(); }
+      if (!out || out.status === 'error') throw Object.assign(new Error((out && out.message) || 'agent error'), { code: 'agent_error' });
+      if (out.status === 'done') return parseAnswer(out.answer);
+      if (out.status === 'tools') {
+        const results = [];
+        for (const c of out.calls || []) {
+          const t = tools.find(x => x.name === c.name);
+          let r;
+          try { r = t ? await t.execute(c.input || {}) : { error: 'No tool named ' + c.name }; } catch (e) { r = { error: String(e.message || e) }; }
+          const imgs = r && r.__images ? await Promise.all(r.__images.filter(Boolean).map(blobB64)) : [];
+          if (r && r.__images) { r = Object.assign({}, r); delete r.__images; }
+          results.push(Object.assign({ id: c.id, output: typeof r === 'string' ? r : JSON.stringify(r) }, imgs.length ? { images: imgs } : {}));
+        }
+        out = await agentCall(Object.assign({ op: 'continue', job: id, results }, state), signal);
+      } else { await sleepFor(1500, signal); out = await agentCall(Object.assign({ op: 'poll', job: id }, state), signal); }
+    }
+    throw Object.assign(new Error('The agent did not finish.'), { code: 'agent_error' });
+  } finally { signal.removeEventListener('abort', stop); }
+}
+// One ask: tools, images and tier as the backend allows; returns {res, opts}
+async function askOnce(job) {
+  const cx = job.cx, started = cx.cur, claude = job.backend === 'claude';
+  const lim = claude ? (S.sample.limits ? await S.sample.limits().catch(() => ({})) : {}) : { tools: true, images: { maxCount: 8 } };
   // the top tier thinks longest; on a phone that may sleep mid-ask, prefer the faster tier unless the screen is held awake
   const phone = matchMedia('(pointer: coarse)').matches;
-  const tier = (!lim.modelTiers || lim.modelTiers.includes('complex')) && (awake || !phone) ? 'complex' : 'default';
-  const opt = { signal: ctl.signal, modelTier: tier, cache: false };
-  S.askTools = !!lim.tools; S.askSees = '';
-  try { S.askSeams = seamsOf(started); } catch (e) { S.askSeams = []; }
+  job.tier = (!lim.modelTiers || lim.modelTiers.includes('complex')) && (job.awake || !phone) ? 'complex' : 'default';
+  cx.tools = !!lim.tools; cx.see = !claude && cx.tools; cx.sees = '';
+  try { cx.seams = inCx(cx, () => seamsOf(started)); } catch (e) { cx.seams = []; }
+  const tools = [];
   if (lim.tools) {
     let n = 0;
-    opt.tools = [{ name: 'preview_option',
-      description: 'Applies one option (the same JSON shape as an option in your answer) to the current effect and renders it. Returns: changes applied, suggestions ignored and why, custom-shader compile errors, the layer order, and for frames 0, 1/4, 1/2, 3/4: coverage, mean color, and a 32x16 brightness map (" .:-=+*#%@" dark to bright; the frame is square, each character twice as tall as wide).',
+    tools.push({ name: 'preview_option',
+      description: 'Applies one option (the same JSON shape as an option in your answer) to the current effect and renders it. Returns: changes applied, suggestions ignored and why, custom-shader compile errors, the layer order, and for frames 0, 1/4, 1/2, 3/4: coverage, mean color, and a 32x16 brightness map (" .:-=+*#%@" dark to bright; the frame is square, each character twice as tall as wide). Also lists seams.',
       inputSchema: { type: 'object', properties: { option: { type: 'object', description: 'One option: {label, patch, add, remove, move}' } }, required: ['option'] },
-      execute: async input => { n++; $('askStatus').textContent = `Claude is trying its ideas in the page… (${n} preview${n > 1 ? 's' : ''})`; await new Promise(r => setTimeout(r, 0)); return previewReport(started, input && input.option); } },
+      execute: async input => { n++; setJob(job, `${who(job)} is trying its ideas… (${n} preview${n > 1 ? 's' : ''})`); await new Promise(r => setTimeout(r, 0)); return inCx(cx, () => previewReport(started, input && input.option)); } },
     { name: 'look_closer',
       description: 'Exact pixels of a small area of one frame (up to 16x16): hex colors ("......" where transparent) and a letter per pixel for the layer that draws it, with the letter legend. Coordinates are frame pixels from the top-left; reports give the frame size. Pass "option" to look at an option instead of the current effect.',
       inputSchema: { type: 'object', properties: { frame: { type: 'integer' }, x: { type: 'integer' }, y: { type: 'integer' }, w: { type: 'integer', description: 'width, max 16' }, h: { type: 'integer', description: 'height, max 16' }, option: { type: 'object' } }, required: ['frame', 'x', 'y'] },
-      execute: async input => { $('askStatus').textContent = 'Claude is looking closely at the pixels…'; await new Promise(r => setTimeout(r, 0)); return lookCloser(started, input || {}); } }];
-    delete opt.cache;
+      execute: async input => { setJob(job, `${who(job)} is looking closely at the pixels…`); await new Promise(r => setTimeout(r, 0)); return inCx(cx, () => lookCloser(started, input || {})); } });
+    if (cx.see) tools.push({ name: 'see_option',
+      description: 'Renders one option (same JSON shape as an option in your answer) and returns the image: a row for the effect as it is now, then a row for the option; frames 0, 1/4, 1/2 and 3/4 left to right, over black. Omit option to see the effect as it is now.',
+      inputSchema: { type: 'object', properties: { option: { type: 'object' } } },
+      execute: async input => {
+        setJob(job, `${who(job)} is looking at an option…`);
+        const o = input && input.option, x = o ? inCx(cx, () => applyAskOption(started, o)) : null;
+        const blob = await inCx(cx, () => optionSheet(started, x ? [{ key: 'B', label: String(o.label || 'Option'), effect: x.effect }] : []));
+        return { image: 'attached: rows A (now)' + (x ? ' and B (the option)' : ''), changes: x ? changeLines(started, x.effect) : [], __images: [blob] };
+      } });
   }
+  const images = [];
   if (lim.images) {
     try {
-      const imgs = [await contactSheet(started)];
-      const ref = S.sideRef || S.refs[0];
-      if (ref && ref.thumb && lim.images.maxCount > 1) imgs.push(dataUrlBlob(ref.thumb));
-      opt.images = imgs.filter(Boolean);
-      S.askSees = 'Image 1 shows the effect as it is now: frames 0, 1/4, 1/2 and 3/4 of the way through, left to right, over black.' + (opt.images.length > 1 ? ' Image 2 is the artist\'s reference: ' + JSON.stringify(refName(ref)) + '.' : '');
-      const g = groupOf(EID), gs = g && (!lim.images.maxCount || lim.images.maxCount > opt.images.length) ? await groupSheet(g).catch(() => null) : null;
-      if (gs) { opt.images.push(gs.blob); S.askSees += ' Image ' + opt.images.length + ' shows the other effects in its group (' + gs.names.join(', ') + '), one row each, four moments left to right: match their look.'; }
-    } catch (e) { delete opt.images; }
+      images.push(await inCx(cx, () => contactSheet(started)));
+      if (cx.ref && cx.ref.thumb && (!lim.images.maxCount || lim.images.maxCount > 1)) images.push(dataUrlBlob(cx.ref.thumb));
+      cx.sees = 'Image 1 shows the effect as it is now: frames 0, 1/4, 1/2 and 3/4 of the way through, left to right, over black.' + (images.length > 1 ? ' Image 2 is the artist\'s reference: ' + JSON.stringify(refName(cx.ref)) + '.' : '');
+      const gs = cx.group && (!lim.images.maxCount || lim.images.maxCount > images.length) ? await groupSheet(cx.group, cx.eid).catch(() => null) : null;
+      if (gs) { images.push(gs.blob); cx.sees += ' Image ' + images.length + ' shows the other effects in its group (' + gs.names.join(', ') + '), one row each, four moments left to right: match their look.'; }
+    } catch (e) { images.length = 0; cx.sees = ''; }
   }
-  const prompt = askPrompt(ask);
-  let res = await S.sample.json(prompt, opt);
+  const prompt = askPrompt(job.text, cx, job.kind);
+  setJob(job, `${who(job)} is thinking… (it tries its ideas before answering: often a minute or two)`, 'thinking');
+  let res = await think(job, prompt, { images: images.filter(Boolean), tools });
   const build = r => (r && Array.isArray(r.options) ? r.options : []).slice(0, 4)
-    .map((o, i) => { const x = applyAskOption(started, o || {}); return x && { key: 'BCDE'[i], label: String(o.label || 'Option ' + (i + 1)).slice(0, 80), effect: x.effect, ops: x.ops }; })
+    .map((o, i) => { const x = inCx(cx, () => applyAskOption(started, o || {})); return x && { key: 'BCDE'[i], label: String(o.label || 'Option ' + (i + 1)).slice(0, 80), effect: x.effect, ops: x.ops }; })
     .filter(Boolean);
   // custom shaders must compile: one automatic repair round with the compiler's messages, then drop what still fails
   const broken = list => list.map(o => ({ o, errs: o.effect.layers.filter(l => l.type === 'shader').map(l => [l.id, FXGPU.check(l.params.code)]).filter(x => x[1]) })).filter(x => x.errs.length);
   let opts = build(res);
   const bad = broken(opts);
   if (bad.length) {
-    $('askStatus').textContent = 'Fixing a shader that did not compile…';
+    setJob(job, 'Fixing a shader that did not compile…');
     const fix = prompt + '\n\nYour previous answer: ' + JSON.stringify(res) + '\n\nThese custom shaders failed to compile (line numbers count from the first line of that layer\'s code):\n' +
       bad.map(b => `option "${b.o.label}": ` + b.errs.map(([id, m]) => `${id}: ${m}`).join('; ')).join('\n') + '\n\nReply with the whole JSON again, fixed.';
-    try { const res2 = await S.sample.json(fix, { signal: ctl.signal, modelTier: tier, cache: false }); const opts2 = build(res2); if (opts2.length) { res = res2; opts = opts2; } } catch (e) { if (e.code === 'cancelled') throw e; }
+    try { const res2 = await think(job, fix); const opts2 = build(res2); if (opts2.length) { res = res2; opts = opts2; } } catch (e) { if (e.code === 'cancelled') throw e; }
     const still = new Set(broken(opts).map(b => b.o));
     opts = opts.filter(o => !still.has(o));
   }
-  // Second look: tools only return text, so Claude has not seen its options. Render them all on one sheet
-  // and ask once more; options it gets wrong, or that stop compiling, stay as they were. Stop here = show them now.
-  const sheet = lim.images && opts.length ? await optionSheet(started, opts).catch(() => null) : null;
-  if (sheet && !ctl.signal.aborted) {
-    $('askStatus').textContent = 'Claude is looking at how its options render…'; $('askBtn').textContent = 'Show now';
-    const imgs = [sheet], ref = S.sideRef || S.refs[0];
-    if (ref && ref.thumb && (!lim.images.maxCount || lim.images.maxCount > 1)) imgs.push(dataUrlBlob(ref.thumb));
-    const hadTools = S.askTools; S.askTools = false;
-    S.askSees = 'Image 1 shows how your options render, one row each: A is the effect as it is now, then each option by its letter and label; frames 0, 1/4, 1/2 and 3/4 of the way through, left to right, over black.' +
-      (imgs.length > 1 ? ' Image 2 is the artist\'s reference: ' + JSON.stringify(refName(ref)) + '.' : '');
-    const look = askPrompt(ask) + '\n\nYour answer: ' + JSON.stringify(res) + '\n\nYou have not seen these options until now. Look at Image 1 row by row against what the artist asked' + (imgs.length > 1 ? ' and the reference' : '') +
+  // Second look: page tools return text, so the model has not seen its options. Render them all on one sheet
+  // and ask once more; options it gets wrong, or that stop compiling, stay as they were. "Show now" skips it.
+  const sheet = lim.images && opts.length ? await inCx(cx, () => optionSheet(started, opts)).catch(() => null) : null;
+  if (sheet && !job.ctl.signal.aborted) {
+    setJob(job, `${who(job)} is looking at how its options render…`, 'looking');
+    const imgs = [sheet];
+    if (cx.ref && cx.ref.thumb && (!lim.images.maxCount || lim.images.maxCount > 1)) imgs.push(dataUrlBlob(cx.ref.thumb));
+    const hadTools = cx.tools; cx.tools = false;
+    cx.sees = 'Image 1 shows how your options render, one row each: A is the effect as it is now, then each option by its letter and label; frames 0, 1/4, 1/2 and 3/4 of the way through, left to right, over black.' +
+      (imgs.length > 1 ? ' Image 2 is the artist\'s reference: ' + JSON.stringify(refName(cx.ref)) + '.' : '');
+    const look = askPrompt(job.text, cx, job.kind) + '\n\nYour answer: ' + JSON.stringify(res) + '\n\nYou have not seen these options until now. Look at Image 1 row by row against what the artist asked' + (imgs.length > 1 ? ' and the reference' : '') +
       ': is the change visible and does it read as asked; are shapes broken, edges harsh, colors off, parts cut off at the frame edge or lost against the rest? Fix each option that falls short (change anything in it), keep the ones that work exactly as they are, and keep the order. Reply with the whole JSON again in the same format.';
-    S.askTools = hadTools;
+    cx.tools = hadTools;
     try {
-      const r2 = await S.sample.json(look, { signal: ctl.signal, modelTier: tier, cache: false, images: imgs });
+      const r2 = await think(job, look, { images: imgs });
       const o2 = build(r2), bad2 = new Set(broken(o2).map(b => b.o)), was = Object.fromEntries(opts.map(o => [o.key, o]));
       const merged = o2.map(o => (bad2.has(o) ? was[o.key] : o)).filter(Boolean);
       if (merged.length) { res = Object.assign({}, res, { understood: r2.understood || res.understood, cannot: typeof r2.cannot === 'string' ? r2.cannot : res.cannot, options: r2.options }); opts = merged; }
-    } catch (e) { if (ctl.restart) throw e; }
+    } catch (e) { if (job.restart) throw e; }
   }
   return { res, opts };
 }
@@ -1745,39 +1876,46 @@ const handoffTextFor = (a, comment) => {
     (tried ? `\nThe in-page Claude tried${a.id ? ' (ask ' + a.id + ')' : ''}: ${tried}${a.picked ? '; the artist took ' + a.picked + ' as a start' : ''}.` : '') +
     (a.cannot ? `\nThe in-page Claude says this needs: ${a.cannot}` : '') + (comment ? `\nThe artist adds: ${comment}` : '');
 };
+const ASK_ERR = {
+  not_granted: 'Asking Claude was not allowed for this page.', rate_limited: 'Too many asks at once, or your usage limit. Wait a moment.', invalid_json: 'The answer came back in a form the page could not read.',
+  agent_missing: 'Your agent is not connected. Add it to the Claude app as the local MCP server "hai-fx-agent", or as a connector named "HAI-FX Agent" (agent/README.md in the HAI-FX repo).',
+};
 async function runAsk(again) {
-  const ask = again && again.text ? again.text : $('askText').value.trim();
-  if (!ask) { $('askText').focus(); return; }
-  if (!S.sample) { toast('Asking needs the Claude app. You can also tell Claude in chat.'); return; }
-  if (S.asking) { S.asking.abort(); return; }
-  const ctl = new AbortController(); S.asking = ctl;
+  const text = again && again.text ? again.text : $('askText').value.trim();
+  if (!text) { $('askText').focus(); return; }
+  const backend = (again && again.backend) || (mine() ? 'mine' : 'claude');
+  if (backend === 'claude' && !S.sample) { toast('Asking Claude from the page needs the Claude app.'); return; }
+  if (!again || !again.text) $('askText').value = '';
   const started = again && again.base ? again.base : clean(S.cur);
-  const id = again && again.id ? again.id : newId('a'); S.askId = id;
-  $('askBtn').textContent = 'Stop'; $('askStatus').dataset.notice = ''; $('askStatus').textContent = 'Claude is thinking… (it tries its ideas before answering: often a minute or two)';
+  const id = again && again.id && !S.jobs.has(again.id) ? again.id : newId('a');
+  const cx = askContext(started); cx.prior = again && again.prior;
+  const job = { id, eid: cx.eid, items: cx.items, name: cx.name, text, kind: (again && again.kind) || 'ask', backend, cx, ctl: new AbortController(), calls: 0, status: '', phase: 'thinking' };
+  S.jobs.set(id, job); setJob(job, `${who(job)} is starting…`); renderJobs(true);
   let slept = document.hidden, hiddenAt = document.hidden ? Date.now() : 0;
   const onVis = () => {
     if (document.hidden) { slept = true; hiddenAt = Date.now(); return; }
     // back from sleep with the call still pending: it may have been cut off, so offer a restart
-    if (hiddenAt && Date.now() - hiddenAt > 15000 && S.asking === ctl) {
-      $('askStatus').textContent = 'Still waiting for Claude after your phone slept. ';
-      $('askStatus').append(h('button', { class: 'btn small', onclick: () => { ctl.restart = true; ctl.abort(); } }, 'Restart the ask'));
+    if (hiddenAt && Date.now() - hiddenAt > 15000 && S.jobs.get(id) === job && !job.end) {
+      job.end = null; setJob(job, 'Still waiting after your phone slept.');
+      job.restartOffer = true; renderJobs();
     }
   };
   document.addEventListener('visibilitychange', onVis);
-  if (S.db) await item(id).set({ kind: 'ask', text: ask, base: started, baseVersion: S.baseVersion, status: 'running', tags: ['asked claude'], author: 'you',
-    createdAt: (again && again.createdAt) || new Date().toISOString(), t: now() }).catch(() => {});
+  if (S.db) await S.db.doc(cx.items + '/' + id).set({ kind: 'ask', text, base: started, baseVersion: cx.baseVersion, status: 'running', tags: ['asked claude'], author: 'you',
+    agent: backend === 'claude' ? 'claude' : agentLabel(), mode: job.kind, createdAt: (again && again.createdAt) || new Date().toISOString(), t: now() }).catch(() => {});
   let wl = null; try { wl = navigator.wakeLock ? await Promise.race([navigator.wakeLock.request('screen'), new Promise((_, n) => setTimeout(n, 1500))]) : null; } catch (e) { wl = null; } // keeps the screen on, where the app allows it
-  let restart = false;
+  job.awake = !!wl;
+  const end = (msg, actions) => { job.end = { msg, actions: actions || [] }; renderJobs(true); };
   try {
     let out = null;
     for (let attempt = 0; !out; attempt++) {
-      try { out = await askOnce(ask, started, ctl, !!wl); }
+      try { out = await askOnce(job); }
       catch (e) {
-        if (ctl.restart || ((slept || document.hidden) && attempt === 0 && !ctl.signal.aborted && e.code !== 'not_granted' && e.code !== 'rate_limited')) {
-          if (ctl.restart) { restart = true; throw e; }
-          $('askStatus').textContent = 'Your phone slept during the ask; it will ask again when you are back.';
+        if (job.restart) throw e;
+        if ((slept || document.hidden) && attempt === 0 && !job.ctl.signal.aborted && e.code !== 'not_granted' && e.code !== 'rate_limited') {
+          setJob(job, 'Your phone slept during the ask; it will ask again when you are back.');
           await whenVisible(); slept = false;
-          $('askStatus').textContent = 'Your phone slept during the ask; asking again…';
+          setJob(job, 'Your phone slept during the ask; asking again…');
           continue;
         }
         throw e;
@@ -1785,47 +1923,43 @@ async function runAsk(again) {
     }
     const { res, opts } = out;
     const cannot = res && typeof res.cannot === 'string' ? res.cannot.trim().slice(0, 400) : '';
-    const reply = 'Claude (in page): ' + String((res && res.understood) || '');
-    const doc = { id, text: ask, base: started, reply, cannot, options: opts.map(o => ({ key: o.key, label: o.label, ops: o.ops })) };
-    await updateAsk(id, { status: 'open', reply, cannot, options: doc.options });
-    if (!opts.length) {
-      $('askStatus').textContent = '';
-      $('askStatus').append(cannot ? `Needs something new: ${cannot} ` : 'No usable change came back. ',
-        h('button', { class: 'btn small claude', onclick: () => handoff({ id, text: ask, cannot }) }, 'Have Claude build it'));
-      return;
-    }
-    $('askStatus').textContent = String(res.understood || '').slice(0, 300) + ' ';
-    $('askStatus').append(h('button', { class: 'btn small ghost', onclick: () => openAsk(S.notes.find(n => n.id === id) || doc) }, 'Show options'));
-    openAsk(doc, { base: FX.normalizeEffect(started), opts });
+    const reply = `${who(job)}${backend === 'claude' ? ' (in page)' : ''}: ` + String((res && res.understood) || '');
+    const doc = { id, text, base: started, reply, cannot, options: opts.map(o => ({ key: o.key, label: o.label, ops: o.ops })) };
+    await updateAsk(id, { status: 'open', reply, cannot, options: doc.options }, job.items);
+    if (!opts.length) { end(cannot ? `Needs something new: ${cannot}` : 'No usable change came back.', [{ label: buildLabel(), cls: 'claude', run: () => { S.jobs.delete(id); renderJobs(true); buildIt({ id, text, cannot, base: started }); } }]); return; }
+    S.jobs.delete(id); renderJobs(true);
+    const live = { base: FX.normalizeEffect(started), opts };
+    if (job.eid !== EID) toast(`Options ready for ${job.name}`, { label: 'Open', run: () => openEffect(job.eid) });
+    else if (S.overlay) toast('Options ready: ' + text.slice(0, 40), { label: 'Show', run: () => openAsk(doc, live) });
+    else openAsk(doc, live);
   } catch (e) {
-    if (restart) { S.asking = null; return runAsk({ id, text: ask, base: started }); }
-    if (e.code === 'cancelled') { updateAsk(id, { status: 'cancelled' }); $('askStatus').textContent = 'Stopped.'; return; }
-    updateAsk(id, { status: 'failed', error: e.code || 'error' });
-    const msg = { not_granted: 'Asking Claude was not allowed for this page.', rate_limited: 'Too many asks at once, or your Claude usage limit. Wait a moment.', invalid_json: 'Claude answered in a way the page could not read.' }[e.code];
-    const st = $('askStatus'); st.textContent = (msg || 'The ask did not finish (' + (e.code || 'error') + ').') + ' ';
-    if (e.code !== 'not_granted') st.append(h('button', { class: 'btn small', onclick: () => runAsk({ id, text: ask, base: started }) }, 'Ask again'), ' ',
-      h('button', { class: 'btn small ghost', onclick: () => handoff({ id, text: ask }) }, 'Have Claude build it'));
+    if (job.restart) { S.jobs.delete(id); return runAsk({ id, text, base: started, backend, kind: job.kind, prior: cx.prior }); }
+    if (e.code === 'cancelled' || job.cancelled) { updateAsk(id, { status: 'cancelled' }, job.items); S.jobs.delete(id); renderJobs(true); return; }
+    updateAsk(id, { status: 'failed', error: e.code || 'error' }, job.items);
+    const msg = ASK_ERR[e.code] || (e.code === 'agent_error' ? `${who(job)}: ${e.message}` : 'The ask did not finish (' + (e.code || 'error') + ').');
+    end(msg, e.code === 'not_granted' || e.code === 'agent_missing' ? [] : [
+      { label: 'Ask again', run: () => { S.jobs.delete(id); runAsk({ id, text, base: started, backend, kind: job.kind, prior: cx.prior }); } },
+      { label: buildLabel(), run: () => { S.jobs.delete(id); renderJobs(true); buildIt({ id, text, base: started }); } }]);
   } finally {
     document.removeEventListener('visibilitychange', onVis);
     if (wl) wl.release().catch(() => {});
-    if (S.asking === ctl) { S.asking = null; S.askId = null; $('askBtn').textContent = 'Ask'; }
-    renderChoiceBar();
+    if (job.eid === EID) renderChoiceBar();
   }
 }
 // An ask whose page went away mid-call (phone locked, page reloaded) is still marked running: offer to finish it.
 function renderAskNotice() {
   const st = $('askStatus');
-  if (S.asking || !st) return;
-  const a = S.notes.find(n => n.kind === 'ask' && n.status === 'running' && n.id !== S.askId);
+  if (!st) return;
+  const a = S.notes.find(n => n.kind === 'ask' && n.status === 'running' && !S.jobs.has(n.id));
   if (!a) { if (st.dataset.notice) { st.dataset.notice = ''; st.textContent = ''; } return; }
   if (st.dataset.notice === a.id) return;
   st.dataset.notice = a.id; st.textContent = '';
-  st.append(`"${String(a.text).slice(0, 60)}" stopped when the page went to sleep. `,
-    h('button', { class: 'btn small primary', onclick: () => runAsk(a) }, 'Ask again'), ' ',
-    h('button', { class: 'btn small ghost', onclick: () => handoff(a) }, 'Have Claude build it'), ' ',
+  st.append(`"${String(a.text).slice(0, 60)}" stopped when the page went away. `,
+    h('button', { class: 'btn small primary', onclick: () => runAsk(Object.assign({}, a, { backend: a.agent && a.agent !== 'claude' ? 'mine' : 'claude', kind: a.mode || 'ask' })) }, 'Ask again'), ' ',
+    h('button', { class: 'btn small ghost', onclick: () => { updateAsk(a.id, { status: 'cancelled' }); buildIt(a); } }, buildLabel()), ' ',
     h('button', { class: 'btn small ghost', onclick: () => updateAsk(a.id, { status: 'cancelled' }) }, 'Dismiss'));
 }
-$('askBtn').onclick = runAsk;
+$('askBtn').onclick = () => runAsk();
 $('askText').addEventListener('keydown', e => { if (e.key === 'Enter') runAsk(); });
 
 // ------------------------------------------- rounds (wake the Claude session watching the Studio)
@@ -2102,8 +2236,8 @@ function fillEffects() {
   if (S.overlay && S.overlay.kind === 'gallery') S.overlay.refresh();
 }
 function openEffect(id) {
-  if (id === EID) { closeOverlay(); return; }
-  saveDraft().then(() => { location.hash = id; location.reload(); });
+  closeOverlay();
+  if (id !== EID) return loadEffect(id);
 }
 // Thumbnails: templates carry theirs (tools/templates.mjs); an effect's lives on its index doc and is
 // rendered by the page: the open one when the gallery opens after edits, others once, from their
@@ -2231,7 +2365,7 @@ function openGallery(o) {
         h('button', { class: 'btn small ghost danger', disabled: !S.db, 'aria-label': 'Delete ' + x.name, onclick: () => { confirmDel = x.id; render(); } }, 'Delete'));
     }
     return h('div', { class: 'gcard' + (x.id === EID ? ' cur' : '') },
-      h('button', { class: 'open', title: 'Open ' + x.name, onclick: () => openEffect(x.id) }, thumbEl(x.thumb), h('div', { class: 'gname', text: x.name })), foot);
+      h('button', { class: 'open', title: 'Open ' + x.name, onclick: () => openEffect(x.id) }, thumbEl(x.thumb), h('div', { class: 'gname', text: x.name }), busyOn(x.id) ? h('span', { class: 'gbusy', text: 'working…' }) : null), foot);
   };
   const editPanel = g => {
     const cols = h('div', { class: 'gcols' });
@@ -2301,6 +2435,7 @@ async function groupStart(g) {
   return e;
 }
 $('fxBtn').onclick = () => openGallery();
+$('jobsPill').onclick = () => openGallery();
 const BLANK = { canvas: { size: 128, pixelSize: 48, fps: 30, frames: 24, loop: false }, palette: { white: '#ffffff', hot: '#ffd35c', mid: '#e8431a', deep: '#0b3d5c' }, layers: [] };
 async function createEffect(name, effect, sources, message, ask, thumb, group) {
   await saveDraft();
@@ -2312,7 +2447,7 @@ async function createEffect(name, effect, sources, message, ask, thumb, group) {
     for (const [sid, v] of Object.entries(sources || {})) await S.db.doc(`${col}/src-${sid}`).set(Object.assign({ kind: 'source', sid, name: sid, createdAt: at, t: at, author: 'you' }, typeof v === 'string' ? { data: v } : v));
     await S.db.doc(`${col}/v0001`).set({ kind: 'version', version: 1, effect, savedBy: 'you', message, savedAt: at, t: at, changes: [] });
     await S.db.doc(`effects/${id}`).set(Object.assign({ kind: 'index', name, createdAt: at, t: at }, thumb ? { thumb } : {}, group ? { group } : {}));
-    location.hash = id + (ask ? '?ask=' + encodeURIComponent(ask) : ''); location.reload();
+    closeOverlay(); await loadEffect(id, ask || '');
   } catch (e) { toast('Could not create the effect: ' + (e.code || e.message)); }
 }
 
@@ -2371,8 +2506,8 @@ function syncGroupItem() {
   }, 400);
 }
 // Ask on a member sees the rest of the group: 4 frames of each other member's thumbnail strip, one row each.
-async function groupSheet(g) {
-  const others = membersOf(g.id).filter(x => x.id !== EID && x.thumb && x.thumb.url).slice(0, 6);
+async function groupSheet(g, eid = EID) {
+  const others = membersOf(g.id).filter(x => x.id !== eid && x.thumb && x.thumb.url).slice(0, 6);
   if (!others.length) return null;
   const N = 96, L = 16, c = document.createElement('canvas'); c.width = N * 4; c.height = (N + L) * others.length;
   const ctx = c.getContext('2d'); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, c.width, c.height);
@@ -2385,9 +2520,9 @@ async function groupSheet(g) {
   }
   return { blob: await new Promise(res => c.toBlob(b => res(b), 'image/png')), names: others.map(x => x.name) };
 }
-function groupPrompt() {
-  const g = groupOf(EID); if (!g) return '';
-  const others = membersOf(g.id).filter(x => x.id !== EID).map(x => x.name);
+function groupPrompt(eid = EID) {
+  const g = groupOf(eid); if (!g) return '';
+  const others = membersOf(g.id).filter(x => x.id !== eid).map(x => x.name);
   return 'This effect is one of a group of effects for the same game, "' + g.name + '", that must read as one set: the same art direction, colors, shapes, line and motion language, timing feel and level of detail.' +
     (g.direction ? ' The group\'s direction, from the artist: ' + JSON.stringify(g.direction) + '.' : '') +
     (Object.keys(g.colors).length ? ' Group colors: ' + JSON.stringify(g.colors) + '. Use these slot names and values (add missing ones with "palette.slot") instead of new hues, unless the artist asks otherwise.' : '') +
@@ -2396,26 +2531,20 @@ function groupPrompt() {
 
 // ------------------------------------------------------------------ boot
 function banner(content) { const b = $('banner'); b.textContent = ''; if (!content) { b.hidden = true; return; } b.append(...[].concat(content)); b.hidden = false; }
+// Effects open in place (no reload), so asks keep running while the artist moves between effects.
+// bootOnce: capabilities and the database-wide subscriptions; startEffect: everything for EID.
 async function boot() {
   try { S.templates = await (await fetch('templates.json')).json(); } catch (e) { S.templates = []; }
-  const tpl = S.templates.find(t => t.id === EID);
-  let starter = tpl ? tpl.effect : null;
-  if (tpl && tpl.sources) { await decodeSources(Object.entries(tpl.sources).map(([sid, v]) => (typeof v === 'string' ? { sid, data: v, name: sid } : Object.assign({ sid, name: sid }, v)))); }
-  if (!starter) starter = { id: EID, name: EID, layers: [{ id: 'flash', type: 'glow' }] };
-  fillEffects();
-  S.base = FX.normalizeEffect(starter); S.cur = FX.normalizeEffect(starter); S.baseVersion = 0;
-  fillBgSelect(); renderTabs(); updateHeader(); layoutStage(); rerender();
+  const first = startEffect();
   requestAnimationFrame(tick);
   if (!HASH[0] || store.get('gallery')) { store.set('gallery', null); openGallery(); }
-
   const use = n => (window.claude && window.claude.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null));
-  const [db, assets, downloads, comments, sample] = await Promise.all([use('db'), use('assets'), use('downloads'), use('comments'), use('sample')]);
-  Object.assign(S, { db, assets, downloads, comments, sample });
-  if (!sample) { $('askBtn').disabled = true; $('askStatus').textContent = 'Asking Claude from the page needs the Claude app.'; }
+  const [db, assets, downloads, comments, sample, mcp] = await Promise.all([use('db'), use('assets'), use('downloads'), use('comments'), use('sample'), use('mcp')]);
+  Object.assign(S, { db, assets, downloads, comments, sample, mcp });
+  renderAgentPick();
+  if (!sample && !mcp) { $('askBtn').disabled = true; $('askStatus').textContent = 'Asking Claude from the page needs the Claude app.'; }
   if (!db) { banner(h('span', { text: 'Working offline: edits stay in this tab. Open the page in the Claude app to save versions and notes.' })); updateHeader(); return; }
   updateHeader(); renderTabs();
-  const loading = setTimeout(() => banner(h('span', { text: 'Still connecting to saved versions. Showing the starting point until they load.' })), 10000);
-  let seenReply = store.get('reply.' + EID) || '';
   db.collection('effects').limit(500).onSnapshot(q => {
     S.effects = q.docs.map(d => { const x = d.data(); if (d.id === EID) S.indexCreated = x.createdAt; return { id: d.id, name: x.name || (x.effect && x.effect.name) || d.id, t: x.t, createdAt: x.createdAt, thumb: x.thumb && x.thumb.url ? x.thumb : null, hidden: !!x.hidden, group: x.hidden ? '' : x.group || '' }; });
     S.effectsLoaded = true;
@@ -2428,7 +2557,49 @@ async function boot() {
     fillEffects(); syncGroupItem();
     if (S.tab === 'colors' || S.tab === 'edit') renderTabs();
   }, () => {});
-  db.collection(ITEMS).limit(1000).onSnapshot(q => {
+  await first;
+  subscribeItems();
+  window.addEventListener('hashchange', () => { const id = location.hash.replace('#', '').split('?')[0].replace(/[^a-z0-9_-]/gi, ''); if (id && id !== EID) loadEffect(id); });
+}
+let loadGen = 0, unsubItems = null;
+async function startEffect() {
+  const gen = loadGen;
+  const tpl = S.templates.find(t => t.id === EID);
+  let starter = tpl ? tpl.effect : null;
+  if (tpl && tpl.sources) { const next = await decodeSources(Object.entries(tpl.sources).map(([sid, v]) => (typeof v === 'string' ? { sid, data: v, name: sid } : Object.assign({ sid, name: sid }, v))), true); if (gen !== loadGen) return; S.sources = next; }
+  if (!starter) starter = { id: EID, name: EID, layers: [{ id: 'flash', type: 'glow' }] };
+  S.base = FX.normalizeEffect(starter); S.cur = FX.normalizeEffect(starter); S.baseVersion = 0;
+  fillEffects();
+  fillBgSelect(); renderTabs(); updateHeader(); layoutStage(); rerender(); renderJobs();
+}
+// Open another effect in this page: running asks carry their own effect and keep going.
+async function loadEffect(id, ask) {
+  await saveDraft();
+  clearTimeout(draftTimer);
+  if (unsubItems) { try { unsubItems(); } catch (e) {} unsubItems = null; }
+  const gen = ++loadGen;
+  closeOverlay(); closeComposer(); banner(null);
+  EID = id; ITEMS = `effects/${EID}/items`; HASH = [id]; PENDING_ASK = ask || '';
+  try { history.replaceState(null, '', '#' + id); } catch (e) {}
+  Object.assign(S, {
+    base: null, baseVersion: 0, baseMeta: null, cur: null, sel: null, frame: 0, muted: new Set(), solo: null, metrics: null,
+    notes: [], proposals: [], refs: [], versions: [], rounds: [], draft: null, draftKey: '', saveState: '', remotePending: null,
+    propsLoaded: false, itemsLoaded: false, sources: {}, sourceItems: [], groupItem: null, indexCreated: null, allIds: [],
+    lastCompare: null, deleting: false, sentAt: null, hlMasks: {}, hlFor: null, seamView: false,
+  });
+  if (S.bg === 'ref') { S.bg = 'dark'; S.bgRef = null; S.bgImg = null; }
+  if (S.sideRef) { S.sideRef = null; $('refSide').hidden = true; }
+  $('askText').value = ''; $('askStatus').textContent = ''; $('askStatus').dataset.notice = '';
+  await startEffect();
+  resetUndo();
+  if (gen === loadGen && S.db) subscribeItems();
+}
+function subscribeItems() {
+  const db = S.db, gen = loadGen;
+  const loading = setTimeout(() => banner(h('span', { text: 'Still connecting to saved versions. Showing the starting point until they load.' })), 10000);
+  let seenReply = store.get('reply.' + EID) || '';
+  unsubItems = db.collection(ITEMS).limit(1000).onSnapshot(q => {
+    if (gen !== loadGen) return;
     if (!q.metadata.fromCache) { clearTimeout(loading); if (!S.remotePending) banner(null); }
     const all = q.docs.map(d => Object.assign({ id: d.id }, d.data()));
     S.allIds = all.map(i => i.id);
@@ -2452,7 +2623,7 @@ async function boot() {
     const srcItems = all.filter(i => i.kind === 'source' && /^data:image\//.test(i.data || ''));
     if (srcItems.map(i => i.id + i.t).join() !== S.sourceItems.map(i => i.id + i.t).join()) {
       S.sourceItems = srcItems;
-      decodeSources(srcItems).then(() => { rerender(); if (S.tab === 'refs' || S.tab === 'edit') renderTabs(); });
+      decodeSources(srcItems, true).then(next => { if (gen !== loadGen) return; S.sources = next; rerender(); if (S.tab === 'refs' || S.tab === 'edit') renderTabs(); });
     }
     const last = replies[replies.length - 1];
     if (last && tOf(last) > seenReply) {
@@ -2488,7 +2659,7 @@ async function boot() {
       }
       if (S.overlay && S.overlay.kind === 'gallery') S.overlay.refresh();
       syncGroupItem();
-      if (PENDING_ASK && S.sample) { $('askText').value = PENDING_ASK; PENDING_ASK = ''; try { history.replaceState(null, '', '#' + EID); } catch (e) {} setTimeout(runAsk, 50); }
+      if (PENDING_ASK && (S.sample || S.mcp)) { $('askText').value = PENDING_ASK; PENDING_ASK = ''; try { history.replaceState(null, '', '#' + EID); } catch (e) {} setTimeout(runAsk, 50); }
     }
     renderTabs(); drawPins(); renderChoiceBar(); renderAskNotice(); renderRoundLine();
   }, err => { clearTimeout(loading); banner(h('span', { text: 'Saved versions are unavailable right now (' + err.code + '). Edits stay in this tab.' })); });

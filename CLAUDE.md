@@ -36,7 +36,19 @@ starts (`status: running`), updated with its options when they arrive (`open`), 
 (`addressed`) or `handedOff: true`; `failed`/`cancelled` otherwise. So options survive reloads,
 later asks and phones that sleep: the choice bar and Choices tab reopen them from the database, a
 `running` ask whose page went away offers "Ask again", and a call cut off by sleep reruns itself once
-the page is visible again. Rounds see every ask, including failed ones. If Ask keeps answering "cannot", that is a gap
+the page is visible again. Rounds see every ask, including failed ones.
+Asks are **jobs** and run in parallel: each carries its own context (the effect it started on, its sprites,
+refs, notes, group, database path), and effects open **in place** (`loadEffect`, no page reload), so an ask
+keeps running while the artist works on other effects. The Ask box lists this effect's jobs (Stop / "Show
+now"); the header counts jobs elsewhere and the gallery marks those effects "working…"; a finished job on
+another effect toasts "Options ready for …" and waits in that effect's choice bar.
+**Your own agent**: the picker next to Ask chooses Claude or the artist's own harness and model, reached
+through an MCP server (`host:hai-fx-agent` in the Claude desktop app, or a claude.ai connector named
+`HAI-FX Agent`) speaking the step protocol in `agent/PROTOCOL.md` (start / continue / poll / cancel; the
+page runs `preview_option`, `look_closer` and `see_option`, which returns the rendered image). With the
+agent picked, "Build it properly" is a careful pass by that agent (`mode: 'build'` on the ask item) instead
+of a round. `agent/hai-fx-agent.mjs` is a dependency-free adapter for any OpenAI-compatible API or for the
+artist's own harness over HTTP or a command (`agent/README.md`). Ask items record `agent` (who answered). If Ask keeps answering "cannot", that is a gap
 in the layer types or ops: fix the gap, not the wording.
 
 If this session is gone, start a new one on the **HAI-FX** cloud environment (its setup script
@@ -54,7 +66,9 @@ the engines). It catches regressions that single-effect checks miss.
   Source: `studio/index.html`. Published with files `fxcore.js`, `fxgpu.js`, `fxexport.js` (from
   `core/`) and `templates.json` (from `studio/`). The artifact's security policy blocks `fetch()` of
   `data:` URLs: decode images through `<img>` (sprites were invisible in the Studio until v8).
-  Capabilities: `db`, `assets`, `downloads`, `comments` (Send to Claude), `sample` (Ask Claude).
+  Capabilities: `db`, `assets`, `downloads`, `comments` (Send to Claude), `sample` with images (Ask
+  Claude), `mcp` (the artist's own agent: servers `host:hai-fx-agent` and `HAI-FX Agent`, tool `fx_agent`).
+  A publish that changes capabilities must restate all of them.
   Open a given effect with `#<effect-id>` (`#<id>?ask=<text>` runs that ask once it loads). The
   **Gallery** (header button with the effect's name; opens by itself with no `#id`) is ONE list of
   effects as animated thumbnails: a **New effect** card (describe it: in-page Claude builds it; or
