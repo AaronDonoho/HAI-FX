@@ -75,7 +75,17 @@ function loadState(dump, eid) {
   const items = fs.readdirSync(dir).filter(f => f.endsWith('.json')).map(f => Object.assign(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')), { id: f.slice(0, -5) }));
   const of = k => items.filter(i => i.kind === k);
   const versions = of('version').sort((a, b) => a.version - b.version);
-  const current = versions[versions.length - 1];
+  let current = versions[versions.length - 1];
+  // A shipped effect the artist has not saved yet (e.g. only a note pinned on it): the Studio shows
+  // its template, so that is version 0, sprites included.
+  let shippedSources = {};
+  if (!current) {
+    const tpl = JSON.parse(fs.readFileSync(path.join(ROOT, 'studio', 'templates.json'), 'utf8')).find(t => t.id === eid);
+    if (!tpl) throw new Error(`effects/${eid} has no saved version and is not a shipped effect.`);
+    current = { kind: 'version', version: 0, effect: tpl.effect, savedBy: 'shipped', message: 'shipped effect, no version saved yet' };
+    for (const [sid, v] of Object.entries(tpl.sources || {}))
+      shippedSources[sid] = typeof v === 'string' ? v : v.cols > 1 || v.rows > 1 ? { url: v.data, cols: v.cols || 1, rows: v.rows || 1, frames: v.frames } : v.data;
+  }
   // When the artist answers one of Claude's items its t moves, so Claude's own activity is
   // measured by creation time, not by t.
   const lastClaudeT = items.filter(byClaude).map(it => it.createdAt || it.savedAt || it.t || '').sort().pop() || '';
@@ -89,7 +99,7 @@ function loadState(dump, eid) {
     lastClaudeVersion: [...versions].reverse().find(byClaude),
     notes: of('note').sort((a, b) => tOf(a).localeCompare(tOf(b))),
     asks: of('ask'), proposals: of('proposal'), refs: of('ref'), replies, replied, resolved, isNew, lastClaudeT,
-    sources: Object.fromEntries(of('source').filter(i => /^data:image\//.test(i.data || '')).map(i => [i.sid || i.id, i.cols > 1 || i.rows > 1 ? { url: i.data, cols: i.cols || 1, rows: i.rows || 1, frames: i.frames } : i.data])),
+    sources: Object.assign(shippedSources, Object.fromEntries(of('source').filter(i => /^data:image\//.test(i.data || '')).map(i => [i.sid || i.id, i.cols > 1 || i.rows > 1 ? { url: i.data, cols: i.cols || 1, rows: i.rows || 1, frames: i.frames } : i.data]))),
   };
 }
 function versionEffect(st, n) { const v = st.versions.find(x => x.version === n); return v ? v.effect : null; }
@@ -172,8 +182,8 @@ function framesFor(e, plan) {
 async function inspect(st, refs) {
   const cur = st.current, e = cur.effect, frames = framesFor(e);
   const lines = [];
-  const who = v => (v.savedBy === 'claude' ? 'Claude' : 'artist');
-  lines.push(`EFFECT ${st.eid}: current v${cur.version} by ${who(cur)} (${cur.savedAt}) "${cur.message || ''}"`);
+  const who = v => (v.savedBy === 'claude' ? 'Claude' : v.savedBy === 'shipped' ? 'HAI-FX (shipped)' : 'artist');
+  lines.push(`EFFECT ${st.eid}: current v${cur.version} by ${who(cur)} (${cur.savedAt || 'never saved'}) "${cur.message || ''}"`);
   // the group it belongs to (the Studio keeps a copy in the effect's items): keep the set cohesive
   const grp = st.items.find(i => i.kind === 'group');
   if (grp) lines.push(`GROUP ${grp.gid} "${grp.name}" with ${(grp.members || []).map(m => m.id).join(', ') || 'no other effects'}; colors ${JSON.stringify(grp.colors || {})}; direction: "${grp.direction || ''}"`);

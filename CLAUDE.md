@@ -123,7 +123,7 @@ the engines). It catches regressions that single-effect checks miss.
   (header, Ctrl+Z / Ctrl+Shift+Z): every committed edit is a step, 60 kept per visit. **History**:
   Now (edits on top of the version, discard), Recent edits (undo to any step), then every version
   with a four-frame strip, "Go back to this" (undoable) and "Compare with now" (view only:
-  `openCompare({viewOnly: true})` has no pick). Compare views have play/pause, frame steps and speed.
+  `openCompare({viewOnly: true})` has no pick). Compare views have play/pause, frame steps and speed, and play to the last frame of the longest option (a shorter option that plays once shows nothing after its end, as in the game; a looping one wraps).
 - **Studio database**: ONE collection per effect, `effects/<id>/items`, one document per item; on disk
   `<data>/effects/<id>/items/<doc>.json` (index docs `<data>/effects/<id>.json`, groups
   `<data>/groups/<gid>.json`, images `<data>/assets/<assetId>.<ext>`).
@@ -199,7 +199,8 @@ the engines). It catches regressions that single-effect checks miss.
 ## A round in ~5 tool calls
 1. **Find the data**: the local Studio's data folder (`data/` unless `serve.mjs --data` or `HAI_FX_DATA`
    says otherwise), or an unpacked Backup zip (`hai-fx-data/`) the artist sent.
-2. **Inspect**: `node tools/round.mjs inspect data --effect <id>` prints a digest (what changed since
+2. **Inspect**: `node tools/round.mjs inspect data --effect <id>` (a shipped effect with no saved version yet is
+   v0, its template) prints a digest (what changed since
    Claude's last round, picks, asks, every open note with its layer hits, per-layer metrics,
    reference match) and writes `build/round/inspect.png`: frames, before/after, each layer alone,
    each note on the exact frame the artist saw with its pin, references, curves.

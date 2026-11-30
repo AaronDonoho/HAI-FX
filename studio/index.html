@@ -557,7 +557,7 @@ function draw() {
   const ctx = stageCanvas.getContext('2d');
   paintBg(ctx, W, W);
   stageCanvas.classList.toggle('smooth', isSmooth(S.cur));
-  paintFrame(ctx, S.cache.frames[S.frame], W, W, isSmooth(S.cur));
+  paintFrame(ctx, S.cache.frames[S.frame % (S.cache.frames.length || 1)], W, W, isSmooth(S.cur));
   drawHighlight(ctx, W);
   updateTransport();
   drawPins();
@@ -573,7 +573,7 @@ function tick(t) {
     let moved = false;
     while (acc >= 1) {
       acc -= 1; moved = true;
-      const F = S.cur.canvas.frames;
+      const F = playFrames();
       S.frame = S.frame + 1 >= F ? 0 : S.frame + 1;
     }
     if (moved) draw();
@@ -582,7 +582,10 @@ function tick(t) {
 }
 function setPlaying(p) { S.playing = p; acc = 0; document.querySelectorAll('#playBtn, .playsync').forEach(b => { b.textContent = p ? 'Pause' : 'Play'; b.setAttribute('aria-label', p ? 'Pause' : 'Play'); }); }
 function setSpeed(v) { S.speed = +v; document.querySelectorAll('#speed, .speedsync').forEach(x => { x.value = String(S.speed); }); }
-function setFrame(f) { const F = S.cur.canvas.frames; S.frame = ((f % F) + F) % F; draw(); }
+// The clock's length: the effect's frames, or while Compare is open the longest option's, so an option
+// longer than the current effect (more frames for smoke that lingers) shows all of itself.
+const playFrames = () => (S.overlay && S.overlay.kind === 'compare' && S.overlay.F) || S.cur.canvas.frames;
+function setFrame(f) { const F = playFrames(); S.frame = ((f % F) + F) % F; draw(); }
 function updateTransport() {
   const F = S.cur.canvas.frames, sc = $('scrub');
   sc.max = F - 1; sc.value = S.frame;
@@ -1350,6 +1353,8 @@ function openCompare(cfg) {
     cfg.viewOnly ? null : h('div', { class: 'ofoot gut' }, comment, useBtn, cfg.proposal ? h('button', { class: 'btn', onclick: () => finishCompare(ov, comment.value, true) }, 'None of these') : null,
       cfg.handoff ? h('button', { class: 'btn claude', onclick: () => { const c = comment.value; closeOverlay(); cfg.handoff(c); } }, buildLabel()) : null));
   document.body.append(node);
+  for (const c of cells) { const cv = FX.normalizeEffect(c.effect).canvas; c.F = cv.frames; c.loop = !!cv.loop; }
+  ov.F = Math.max(S.cur.canvas.frames, ...cells.map(c => c.F));
   ov.node = node; S.overlay = ov; renderChoiceBar();
   const pre = cells.find(c => c.key === cfg.picked);
   if (pre) select(pre.key, pre.el);
@@ -1364,7 +1369,9 @@ function drawCompare() {
     paintBg(ctx, W, W);
     const F = c.cache.frames.length;
     c.canvas.classList.toggle('smooth', isSmooth(c.effect));
-    paintFrame(ctx, c.cache.frames[F ? S.frame % F : 0], W, W, isSmooth(c.effect));
+    // past its end a shorter option is over (nothing drawn, as in the game) unless it loops
+    const f = !F ? 0 : S.frame < F ? S.frame : c.loop ? S.frame % F : -1;
+    if (f >= 0) paintFrame(ctx, c.cache.frames[f], W, W, isSmooth(c.effect));
   }
 }
 async function finishCompare(ov, comment, none) {
@@ -1437,7 +1444,12 @@ function openRef(r) {
     } catch (e) { hexEl.textContent = 'This image does not allow color picking.'; }
   });
 }
-function closeOverlay() { if (S.overlay) { S.overlay.node.remove(); S.overlay = null; renderChoiceBar(); refreshHighlight(); } }
+function closeOverlay() {
+  if (!S.overlay) return;
+  S.overlay.node.remove(); S.overlay = null;
+  if (S.cur && S.frame >= S.cur.canvas.frames) S.frame %= S.cur.canvas.frames;
+  renderChoiceBar(); refreshHighlight(); draw();
+}
 
 // --------------------------------------------------- Ask Claude (in-page)
 // Claude in the page sees only what we send: the effect, the parameter ranges, the measurements,
