@@ -1,9 +1,9 @@
 # HAI-FX agent protocol (v1)
 
-The Studio's **Ask** box can be answered by Claude in the page, or by **your own agent**: any harness
-and model you run. The page reaches your agent through an MCP server with one tool, `fx_agent`, and drives
+The Studio's **Ask** box can be answered by **your own agent** (any harness and model you run) or
+by the built-in Anthropic API client. The page reaches your agent through an MCP server with one tool, `fx_agent`, and drives
 it step by step. The page's tools (`preview_option`, `look_closer`, `see_option`) run in the page, on the
-effect as the artist sees it, so your agent gets the same powers Claude has without access to the
+effect as the artist sees it, so your agent gets the same powers as the built-in client without access to the
 database or the renderer.
 
 The Studio calls the server over HTTP (JSON-RPC `tools/call`) at the address set in its Settings, e.g.

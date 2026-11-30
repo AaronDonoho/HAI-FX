@@ -1,7 +1,7 @@
 {
   "name": "HAI-FX Studio",
   "short_name": "HAI-FX",
-  "description": "Game effects for Godot and Defold, smooth HD and pixel art, built in layers with Claude.",
+  "description": "Game effects for Godot and Defold, smooth HD and pixel art, built in layers with an AI agent.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

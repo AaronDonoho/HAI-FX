@@ -8,7 +8,7 @@
 // holding <dump>/effects/<id>/items/<docId>.json: the whole effect (versions, notes, asks,
 // proposals, refs with thumbnails, replies).
 //
-// inspect: prints a compact digest of everything new since Claude's last round and writes ONE
+// inspect: prints a compact digest of everything new since the agent's last round and writes ONE
 //          review image (build/round/inspect.png): current frames, before/after, each layer
 //          alone, every open note on its exact frame with its pin, references and match scores.
 // run:     executes a plan (below), writes ONE review image (build/round/run.png), prints a
@@ -30,6 +30,7 @@
 //   ],
 //   "sweep": {"from":"B","vary":{…},"samples":200,"keep":3,"label":"Search"},   // adds `keep` diverse candidates
 //   "verify": "B",                                          // render in real Godot + Defold
+//   "agent": "codex",                                       // who you are: shown on what you write (default: $HAI_FX_AGENT, else "Agent")
 //   "write": {
 //     "version":  {"from":"B","message":"…","mirror":false}, // new version; "mirror": true (approved) also writes fx/<id>/effect.json
 //     "proposal": {"title":"…","question":"…","options":["A","B","D"]},
@@ -68,7 +69,9 @@ function args() {
   return { cmd: pos[0], dump: pos[1], planArg: pos[2], opts };
 }
 const tOf = it => it.t || it.savedAt || it.createdAt || '';
-const byClaude = it => it.author === 'claude' || it.savedBy === 'claude';
+// written by an agent ('claude' is how items were marked before agents were named)
+const AGENT_MARKS = new Set(['agent', 'claude']);
+const byAgent = it => AGENT_MARKS.has(it.author) || AGENT_MARKS.has(it.savedBy);
 function loadState(dump, eid) {
   const dir = path.join(dump, 'effects', eid, 'items');
   if (!fs.existsSync(dir)) throw new Error(`No items at ${dir}. Point it at the Studio's data folder (tools/serve.mjs --data) or an unpacked Backup.`);
@@ -86,19 +89,19 @@ function loadState(dump, eid) {
     for (const [sid, v] of Object.entries(tpl.sources || {}))
       shippedSources[sid] = typeof v === 'string' ? v : v.cols > 1 || v.rows > 1 ? { url: v.data, cols: v.cols || 1, rows: v.rows || 1, frames: v.frames } : v.data;
   }
-  // When the artist answers one of Claude's items its t moves, so Claude's own activity is
+  // When the artist answers one of the agent's items its t moves, so the agent's own activity is
   // measured by creation time, not by t.
-  const lastClaudeT = items.filter(byClaude).map(it => it.createdAt || it.savedAt || it.t || '').sort().pop() || '';
+  const lastAgentT = items.filter(byAgent).map(it => it.createdAt || it.savedAt || it.t || '').sort().pop() || '';
   const draft = items.find(i => i.kind === 'draft' && i.effect && (i.changes || []).length) || null;
-  const isNew = it => tOf(it) > lastClaudeT && !byClaude(it);
+  const isNew = it => tOf(it) > lastAgentT && !byAgent(it);
   const replies = of('reply').sort((a, b) => tOf(a).localeCompare(tOf(b)));
   const replied = {}, resolved = new Set();
   for (const r of replies) { Object.assign(replied, r.notes || {}); (r.resolve || []).forEach(id => resolved.add(id)); }
   return {
     eid, dump, items, versions, current, draft,
-    lastClaudeVersion: [...versions].reverse().find(byClaude),
+    lastAgentVersion: [...versions].reverse().find(byAgent),
     notes: of('note').sort((a, b) => tOf(a).localeCompare(tOf(b))),
-    asks: of('ask'), proposals: of('proposal'), refs: of('ref'), replies, replied, resolved, isNew, lastClaudeT,
+    asks: of('ask'), proposals: of('proposal'), refs: of('ref'), replies, replied, resolved, isNew, lastAgentT,
     sources: Object.assign(shippedSources, Object.fromEntries(of('source').filter(i => /^data:image\//.test(i.data || '')).map(i => [i.sid || i.id, i.cols > 1 || i.rows > 1 ? { url: i.data, cols: i.cols || 1, rows: i.rows || 1, frames: i.frames } : i.data]))),
   };
 }
@@ -182,20 +185,20 @@ function framesFor(e, plan) {
 async function inspect(st, refs) {
   const cur = st.current, e = cur.effect, frames = framesFor(e);
   const lines = [];
-  const who = v => (v.savedBy === 'claude' ? 'Claude' : v.savedBy === 'shipped' ? 'HAI-FX (shipped)' : 'artist');
+  const who = v => (byAgent(v) ? (v.agent || 'agent') : v.savedBy === 'shipped' ? 'HAI-FX (shipped)' : 'artist');
   lines.push(`EFFECT ${st.eid}: current v${cur.version} by ${who(cur)} (${cur.savedAt || 'never saved'}) "${cur.message || ''}"`);
   // the group it belongs to (the Studio keeps a copy in the effect's items): keep the set cohesive
   const grp = st.items.find(i => i.kind === 'group');
   if (grp) lines.push(`GROUP ${grp.gid} "${grp.name}" with ${(grp.members || []).map(m => m.id).join(', ') || 'no other effects'}; colors ${JSON.stringify(grp.colors || {})}; direction: "${grp.direction || ''}"`);
-  const lc = st.lastClaudeVersion;
+  const lc = st.lastAgentVersion;
   if (lc && lc.version !== cur.version) {
     const d = FX.diff(lc.effect, e);
-    lines.push(`CHANGED since Claude's v${lc.version} (${d.length}): ` + d.slice(0, 40).map(c => `${c.path} ${JSON.stringify(c.from)}→${JSON.stringify(c.to)}`).join('; '));
+    lines.push(`CHANGED since the agent's v${lc.version} (${d.length}): ` + d.slice(0, 40).map(c => `${c.path} ${JSON.stringify(c.from)}→${JSON.stringify(c.to)}`).join('; '));
   }
   if (st.draft) lines.push(`DRAFT (unsaved, ${st.draft.t}) on v${st.draft.baseVersion}, ${st.draft.changes.length} changes: ` + st.draft.changes.slice(0, 40).map(c => `${c.path}=${JSON.stringify(c.to)}`).join('; '));
   const newV = st.versions.filter(st.isNew);
   if (newV.length) lines.push(`NEW VERSIONS: ` + newV.map(v => `v${v.version} "${v.message || ''}"`).join(', '));
-  for (const p of st.proposals.filter(p => p.status === 'answered' && p.pick && p.pick.at > st.lastClaudeT)) {
+  for (const p of st.proposals.filter(p => p.status === 'answered' && p.pick && p.pick.at > st.lastAgentT)) {
     const o = (p.options || []).find(o => o.key === p.pick.key);
     lines.push(`PICK ${p.id} "${p.title}": ${p.pick.key || 'none'}${o ? ' (' + o.label + ')' : ''}${p.pick.comment ? ' — "' + p.pick.comment + '"' : ''}`);
   }
@@ -229,7 +232,7 @@ async function inspect(st, refs) {
   const m = await E.call('measure', e);
   let html = `<h1>${esc(st.eid)} · v${cur.version} by ${esc(who(cur))}</h1><div class="small">${esc(cur.message || '')}</div>`;
   html += `<h2>Current v${cur.version}</h2>${await strip(e, frames)}`;
-  if (lc && lc.version !== cur.version) html += `<h2>Before: Claude's v${lc.version}</h2>${await strip(lc.effect, frames)}`;
+  if (lc && lc.version !== cur.version) html += `<h2>Before: the agent's v${lc.version}</h2>${await strip(lc.effect, frames)}`;
   if (st.draft) html += `<h2>Unsaved draft on v${st.draft.baseVersion} (${st.draft.changes.length} changes)</h2>${await strip(st.draft.effect, frames)}`;
   html += `<h2>Each layer alone</h2>`;
   for (const l of FX.normalizeEffect(e).layers.filter(l => l.enabled)) {
@@ -387,6 +390,7 @@ async function run(st, refs, plan) {
 
   // database writes
   const writes = [], now = new Date().toISOString(), W = plan.write || {};
+  const by = { author: 'agent', agent: String(plan.agent || process.env.HAI_FX_AGENT || 'Agent').slice(0, 40) };
   const outDir = path.join(OUT, 'writes');
   fs.rmSync(outDir, { recursive: true, force: true }); fs.mkdirSync(outDir, { recursive: true });
   // a live data folder (tools/serve.mjs marks it) takes the documents directly; the open Studio sees them at once
@@ -400,7 +404,7 @@ async function run(st, refs, plan) {
   if (W.version) {
     const c = built[W.version.from]; if (!c) throw new Error('write.version.from unknown');
     const n = st.current.version + 1;
-    put('v' + String(n).padStart(4, '0'), { kind: 'version', version: n, effect: clean(c.effect), savedBy: 'claude', author: 'claude', message: W.version.message || '', savedAt: now, t: now, changes: FX.diff(st.current.effect, c.effect).slice(0, 200) });
+    put('v' + String(n).padStart(4, '0'), { kind: 'version', version: n, effect: clean(c.effect), savedBy: 'agent', ...by, message: W.version.message || '', savedAt: now, t: now, changes: FX.diff(st.current.effect, c.effect).slice(0, 200) });
     // fx/<id>/effect.json doubles as the template of that id: mirror only an approved version ("mirror": true)
     if (W.version.mirror === true) fs.writeFileSync(path.join(ROOT, 'fx', st.eid, 'effect.json'), JSON.stringify(Object.assign({ name: c.effect.name || st.eid }, clean(c.effect)), null, 2) + '\n');
   }
@@ -409,14 +413,14 @@ async function run(st, refs, plan) {
     const keys = W.proposal.options || order;
     const slug = String(W.proposal.title || 'choice').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30).replace(/-$/, '');
     put('p' + String(n).padStart(4, '0') + '-' + slug, {
-      kind: 'proposal', title: W.proposal.title, question: W.proposal.question || '', author: 'claude', status: 'open',
+      kind: 'proposal', title: W.proposal.title, question: W.proposal.question || '', ...by, status: 'open',
       baseVersion: W.version ? st.current.version + 1 : st.current.version, createdAt: now, t: now,
       options: keys.map(k => ({ key: k, label: built[k].label, effect: clean(built[k].effect), facts: fmtSum(built[k].eval.summary) + (built[k].eval.match ? ' · ' + fmtMatch(built[k].eval.match) : '') })),
     });
   }
   if (W.reply) {
     const n = st.replies.length + 1;
-    put('r' + String(n).padStart(4, '0'), { kind: 'reply', author: 'claude', message: W.reply.message || '', notes: W.reply.notes || {}, resolve: W.reply.resolve || Object.keys(W.reply.notes || {}), createdAt: now, t: now });
+    put('r' + String(n).padStart(4, '0'), { kind: 'reply', ...by, message: W.reply.message || '', notes: W.reply.notes || {}, resolve: W.reply.resolve || Object.keys(W.reply.notes || {}), createdAt: now, t: now });
   }
   console.log(table.join('\n'));
   if (verify) console.log('ENGINES ' + verify);

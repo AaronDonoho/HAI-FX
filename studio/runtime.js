@@ -1,16 +1,16 @@
-// HAI-FX runtime: where the Studio keeps its data and how it reaches Claude, in one of two tiers.
+// HAI-FX runtime: where the Studio keeps its data and how it reaches a model, in one of two tiers.
 //
 //   server   the page is served by `node tools/serve.mjs`: documents are JSON files in the data folder
 //            (data/effects/<id>.json, data/effects/<id>/items/<doc>.json, data/groups/<gid>.json,
-//            data/assets/<assetId>), changes from tools (round.mjs, Claude Code) arrive live over
-//            Server-Sent Events, Ask goes through the server's Claude credentials, and "Send to
-//            Claude" starts a round with the Claude Code CLI in the repo.
+//            data/assets/<assetId>), changes from tools (round.mjs, a coding agent) arrive live
+//            over Server-Sent Events, Ask goes through the server's Anthropic API credentials (or
+//            your own agent), and "Send to <agent>" starts a round with a coding-agent CLI in the repo.
 //   browser  the page is opened from any static host: the same documents live in this browser's
 //            IndexedDB (tabs stay in sync over BroadcastChannel), Ask uses an API key kept in this
-//            browser, and Backup / Restore move everything as a zip in the data-folder layout.
+//            browser (or your own agent), and Backup / Restore move everything as a zip in the data-folder layout.
 //
-// The Studio asks for capabilities by name, as it did on claude.ai: HAIFX.use('db' | 'assets' |
-// 'downloads' | 'comments' | 'sample' | 'mcp') resolves to the object or null. The db speaks a small
+// The Studio asks for capabilities by name: HAIFX.use('db' | 'assets' |
+// 'downloads' | 'rounds' | 'sample' | 'mcp') resolves to the object or null. The db speaks a small
 // document API: db.collection(path).limit(n).get() / .onSnapshot(cb, err), db.doc(path).get() / .set() /
 // .update() / .delete(). Paths alternate collection/doc: effects/<id>/items/<docId>.
 (function () {
@@ -180,17 +180,17 @@
     return { collection, doc, changed: schedule };
   }
 
-  // ------------------------------------------------------------------ Claude (Ask)
-  // One model call loop: the page's tools run here, in the page, on the effect as the artist sees it.
+  // ------------------------------------------------------------------ Ask: the built-in Anthropic API client
+  // (any other model: your own agent, below). One model call loop: the page's tools run here, in the page, on the effect as the artist sees it.
   const MODEL_DEFAULT = 'claude-opus-5-5';
   const SDK_URL = 'https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.8.0/+esm';
   let sdkClient = null, sdkKey = '';
   async function browserCreate(params, signal) {
     const key = LS.get('apiKey');
-    if (!key) throw fail('needs_key', 'Add a Claude API key in Settings to ask Claude from this page.');
+    if (!key) throw fail('needs_key', 'Add an Anthropic API key in Settings, or set up your own agent, to use Ask from this page.');
     if (!sdkClient || sdkKey !== key) {
       let mod;
-      try { mod = await import(SDK_URL); } catch (e) { throw fail('sdk_unreachable', 'Could not load the Claude library from cdn.jsdelivr.net. Check the connection.'); }
+      try { mod = await import(SDK_URL); } catch (e) { throw fail('sdk_unreachable', 'Could not load the Anthropic SDK from cdn.jsdelivr.net. Check the connection.'); }
       const Anthropic = mod.default || mod.Anthropic;
       sdkClient = new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true });
       sdkKey = key;
@@ -199,15 +199,15 @@
     catch (e) {
       if (signal && signal.aborted) throw fail('cancelled', 'cancelled');
       const st = e && e.status;
-      throw fail(st === 401 ? 'bad_key' : st === 429 ? 'rate_limited' : st === 529 || st >= 500 ? 'overloaded' : 'claude_error', (e && e.message) || 'Claude call failed');
+      throw fail(st === 401 ? 'bad_key' : st === 429 ? 'rate_limited' : st === 529 || st >= 500 ? 'overloaded' : 'model_error', (e && e.message) || 'The model call failed');
     }
   }
   async function serverCreate(params, signal) {
     let r;
-    try { r = await fetch('api/claude', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(params), signal }); }
+    try { r = await fetch('api/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(params), signal }); }
     catch (e) { if (signal && signal.aborted) throw fail('cancelled', 'cancelled'); throw fail('server_error', 'Could not reach the HAI-FX server.'); }
     const out = await r.json().catch(() => ({}));
-    if (!r.ok) throw fail(out.code || 'claude_error', out.error || 'Claude call failed (' + r.status + ')');
+    if (!r.ok) throw fail(out.code || 'model_error', out.error || 'The model call failed (' + r.status + ')');
     return out;
   }
   const blobImage = b => new Promise((res, rej) => {
@@ -217,9 +217,9 @@
   });
   function parseJson(text) {
     const t = String(text || ''), i = t.indexOf('{'), j = t.lastIndexOf('}');
-    try { return JSON.parse(t.slice(i, j + 1)); } catch (e) { throw fail('invalid_json', 'Claude did not answer with JSON.'); }
+    try { return JSON.parse(t.slice(i, j + 1)); } catch (e) { throw fail('invalid_json', 'The model did not answer with JSON.'); }
   }
-  async function claudeJson(create, prompt, o) {
+  async function askJson(create, prompt, o) {
     o = o || {};
     const tools = o.tools || [], signal = o.signal;
     const model = LS.get('model') || MODEL_DEFAULT;
@@ -235,12 +235,12 @@
       };
       if (tools.length) params.tools = tools.map(t => ({ name: t.name, description: t.description, input_schema: t.inputSchema }));
       const msg = await create(params, signal);
-      if (msg.stop_reason === 'refusal') throw fail('refused', 'Claude declined this ask.');
+      if (msg.stop_reason === 'refusal') throw fail('refused', 'The model declined this ask.');
       messages.push({ role: 'assistant', content: msg.content });
       if (msg.stop_reason === 'pause_turn') continue;
       const uses = (msg.content || []).filter(b => b.type === 'tool_use');
       if (!uses.length) return parseJson((msg.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n'));
-      if (msg.stop_reason === 'max_tokens') throw fail('too_long', 'Claude ran out of room mid-answer.');
+      if (msg.stop_reason === 'max_tokens') throw fail('too_long', 'The model ran out of room mid-answer.');
       const results = [];
       for (const u of uses) {
         const t = tools.find(x => x.name === u.name);
@@ -253,12 +253,12 @@
       }
       messages.push({ role: 'user', content: results });
     }
-    throw fail('too_long', 'Claude did not finish.');
+    throw fail('too_long', 'The model did not finish.');
   }
   function makeSample(create) {
     return {
       limits: async () => ({ tools: true, images: { maxCount: 8 }, modelTiers: ['default', 'complex'], see: true }),
-      json: (prompt, o) => claudeJson(create, prompt, o),
+      json: (prompt, o) => askJson(create, prompt, o),
     };
   }
 
@@ -293,15 +293,16 @@
       return { ok: true };
     },
   };
-  // "Send to Claude": the server starts a round (Claude Code CLI) in the repo; it replies by writing a
+  // "Send to <agent>": the server starts a round (a coding-agent CLI) in the repo; it replies by writing a
   // `reply` item and a new version into the data folder, which the page sees live.
   const rounds = {
-    async canSendToClaude() { return RT.info.rounds ? 'available' : 'no_cli'; },
+    async canSend() { return RT.info.rounds ? 'available' : 'no_cli'; },
+    agentName() { return RT.info.rounds || ''; },
     async anchorFor() { return null; },
-    async sendToClaude(o) {
+    async send(o) {
       const r = await fetch('api/round', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: o.text, effect: o.effect }) });
       const out = await r.json().catch(() => ({}));
-      if (!r.ok) throw fail(out.code || 'claude_unavailable', out.error || 'Could not start a round.');
+      if (!r.ok) throw fail(out.code || 'agent_unavailable', out.error || 'Could not start a round.');
       return out;
     },
   };
@@ -418,8 +419,8 @@
       case 'db': return RT.db;
       case 'assets': return { upload: async file => ({ id: await RT.backend.putAsset(file) }), delete: id => RT.backend.delAsset(id), url: id => RT.backend.assetUrl(id) };
       case 'downloads': return downloads;
-      case 'comments': return server ? rounds : null;
-      case 'sample': return server && RT.info.claude && !s.apiKey ? makeSample(serverCreate) : s.apiKey ? makeSample(browserCreate) : null;
+      case 'rounds': return server ? rounds : null;
+      case 'sample': return server && RT.info.ask && !s.apiKey ? makeSample(serverCreate) : s.apiKey ? makeSample(browserCreate) : null;
       case 'mcp': return s.agentUrl ? makeMcp(s.agentUrl) : null;
       default: return null;
     }

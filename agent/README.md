@@ -1,11 +1,11 @@
 # Your own agent in the HAI-FX Studio
 
-The Studio's Ask box has a picker next to the Ask button: **Claude** or **your agent**. Pick your agent
-and every ask (and "Have … build it properly") runs on your harness and model, with the same page tools
-Claude uses. Asks run in parallel and keep running while you open other effects.
+Every ask in the Studio's Ask box (and "Have … build it properly") can run on your own harness and
+model, with the same page tools as the built-in Anthropic API client. When you set an agent address and
+also have an Anthropic key, a picker next to the Ask button chooses between the two. Asks run in parallel and keep running while you open other effects.
 
 The page reaches your agent over HTTP: run the adapter, then put its address in the Studio's **Settings →
-Your own agent** (the picker next to Ask appears once an address is set).
+Your own agent** (with only an address set, every ask goes to your agent).
 
 ```bash
 HAI_FX_BASE_URL=http://localhost:11434/v1 HAI_FX_MODEL=<your model> HAI_FX_TOKEN=<long random string> node agent/hai-fx-agent.mjs --http 8787
