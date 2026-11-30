@@ -768,6 +768,9 @@ function renderMetrics() {}
 document.querySelectorAll('.tabs [role="tab"]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 function switchTab(t) { S.tab = t; document.querySelectorAll('.tabs [role="tab"]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t))); renderTabs(); }
 function renderTabs() {
+  // An effect with sprites is not set until they decode (startEffect draws the tabs then); listeners
+  // that fire before that (database, groups, effects) have nothing to draw yet.
+  if (!S.cur) return;
   const pend = openProposals().length;
   $('cCount').textContent = pend; $('cCount').className = 'count' + (pend ? ' hot' : '');
   renderChoiceBar();
