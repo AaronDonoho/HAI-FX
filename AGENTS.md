@@ -74,7 +74,7 @@ in the layer types or ops: fix the gap, not the wording.
   service worker), and **Settings → Download a backup** / **Restore** move everything as a zip in the
   data-folder layout (`hai-fx-data/...`), which also unzips straight into a local data folder. A gentle
   reminder offers a backup once a week.
-- `studio/runtime.js` is the switch: `HAIFX.use('db' | 'assets' | 'downloads' | 'comments' | 'sample' |
+- `studio/runtime.js` is the switch: `HAIFX.use('db' | 'assets' | 'downloads' | 'rounds' | 'sample' |
   'mcp')` gives the page the same small API in both tiers. `HAIFX.studio` exposes the page's state for tests.
 - Cloud sessions: the **HAI-FX** cloud environment's setup script installs Godot, Defold's bob.jar, Java 25
   and the tool dependencies. Elsewhere `tools/fx.mjs` installs the engines into `.tools/` by itself the
