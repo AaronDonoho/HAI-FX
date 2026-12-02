@@ -19,6 +19,10 @@ const CFG = {
   baseUrl: (env.HAI_FX_BASE_URL || '').replace(/\/+$/, ''), model: env.HAI_FX_MODEL || '', key: env.HAI_FX_API_KEY || '',
   harnessUrl: env.HAI_FX_HARNESS_URL || '', harnessCmd: env.HAI_FX_HARNESS_CMD || '', token: env.HAI_FX_TOKEN || '',
   maxTokens: +env.HAI_FX_MAX_TOKENS || 16000, wait: +env.HAI_FX_STEP_WAIT_MS || 20000,
+  // Optional reasoning-effort control, passed to the API as reasoning_effort. A reasoning model that thinks
+  // for 50k tokens takes minutes and sometimes runs out of room; "low" answers the same asks in seconds.
+  // Empty = leave the server's default alone.
+  effort: env.HAI_FX_REASONING_EFFORT || '',
 };
 CFG.name = env.HAI_FX_NAME || CFG.model || 'my agent';
 const log = (...a) => process.stderr.write('[hai-fx-agent] ' + a.join(' ') + '\n');
@@ -42,24 +46,103 @@ async function forward(input) {
 // ---------------------------------------------------------------- OpenAI-compatible chat API
 const jobs = new Map(); // job id -> { messages, tools, pending, ctl, t }
 const dataUrl = i => `data:${i.mediaType || 'image/png'};base64,${i.data}`;
-async function chatTurn(job) {
-  const body = { model: CFG.model, messages: job.messages, max_tokens: CFG.maxTokens };
-  if (job.tools.length) body.tools = job.tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description || '', parameters: t.inputSchema || { type: 'object', properties: {} } } }));
+// One turn, streamed. A reasoning model can think for minutes before it writes anything, and a
+// non-streaming request that sends no bytes gets killed by the gateway in front of the API (524 after
+// ~126 s here). Streaming sends the first byte in a second and keeps the connection alive; the reply is
+// reassembled into the same message shape a non-streaming call returns.
+async function streamTurn(job, body) {
   const r = await fetch(CFG.baseUrl + '/chat/completions', {
     method: 'POST', signal: job.ctl.signal,
-    headers: Object.assign({ 'content-type': 'application/json' }, CFG.key ? { authorization: 'Bearer ' + CFG.key } : {}), body: JSON.stringify(body),
+    headers: Object.assign({ 'content-type': 'application/json', accept: 'text/event-stream' }, CFG.key ? { authorization: 'Bearer ' + CFG.key } : {}),
+    body: JSON.stringify(Object.assign({}, body, { stream: true })),
   });
-  if (!r.ok) return { status: 'error', message: `model API answered ${r.status}: ${(await r.text()).slice(0, 300)}` };
-  const msg = ((await r.json()).choices || [])[0]?.message;
-  if (!msg) return { status: 'error', message: 'model API returned no message' };
+  if (!r.ok) return { error: `model API answered ${r.status}: ${(await r.text()).slice(0, 300)}` };
+  const type = r.headers.get('content-type') || '';
+  // A server that ignores stream:true answers with the whole message: read it as one.
+  if (!/event-stream/i.test(type)) {
+    const j = await r.json().catch(() => null);
+    const c = ((j && j.choices) || [])[0];
+    return c && c.message ? { message: c.message, finish: c.finish_reason, reasoning: c.message.reasoning_content || '' } : { error: 'model API returned no message' };
+  }
+  const acc = { content: '', reasoning: '', calls: [], finish: null };
+  const rd = r.body.getReader(), dec = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!line.startsWith('data:')) continue;
+      const d = line.slice(5).trim();
+      if (!d || d === '[DONE]') continue;
+      let j;
+      try { j = JSON.parse(d); }
+      catch (e) { return { error: 'model API sent malformed stream JSON: ' + d.slice(0, 300) }; }
+      if (j.error) return { error: 'model API stream error: ' + String(j.error.message || JSON.stringify(j.error)).slice(0, 300) };
+      const c = (j.choices || [])[0] || {}, dl = c.delta || {};
+      if (typeof dl.content === 'string') acc.content += dl.content;
+      if (typeof dl.reasoning_content === 'string') acc.reasoning += dl.reasoning_content;
+      for (const tc of dl.tool_calls || []) {
+        const k = tc.index === undefined ? acc.calls.length : tc.index;
+        const cur = acc.calls[k] || (acc.calls[k] = { id: '', name: '', arguments: '' });
+        if (tc.id) cur.id = tc.id;
+        if (tc.function && tc.function.name) cur.name += tc.function.name;
+        if (tc.function && typeof tc.function.arguments === 'string') cur.arguments += tc.function.arguments;
+      }
+      if (c.finish_reason) acc.finish = c.finish_reason;
+    }
+  }
+  buf += dec.decode();
+  if (!acc.finish) {
+    const detail = buf.trim() ? '; final incomplete data: ' + buf.trim().slice(0, 300) : '';
+    return { error: 'model API stream ended before a finish_reason' + detail };
+  }
+  const message = { role: 'assistant', content: acc.content };
+  if (acc.reasoning) message.reasoning_content = acc.reasoning;
+  const calls = acc.calls.filter(Boolean);
+  if (calls.length) message.tool_calls = calls.map(c => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.arguments } }));
+  return { message, finish: acc.finish, reasoning: acc.reasoning };
+}
+async function chatTurn(job) {
+  const mkBody = max => {
+    const b = { model: CFG.model, messages: job.messages, max_tokens: max };
+    if (CFG.effort) b.reasoning_effort = CFG.effort;
+    if (job.tools.length) b.tools = job.tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description || '', parameters: t.inputSchema || { type: 'object', properties: {} } } }));
+    return b;
+  };
+  let res = await streamTurn(job, mkBody(CFG.maxTokens));
+  // A reasoning model can spend the whole budget thinking (46k chars of reasoning is normal here) and then
+  // be cut off mid-answer. One retry with twice the room, before anything joins the conversation.
+  if (!res.error && res.finish === 'length') {
+    const roomier = Math.min(CFG.maxTokens * 2, +env.HAI_FX_MAX_TOKENS_CEILING || 64000);
+    if (roomier > CFG.maxTokens) {
+      log(`turn ran out of room at max_tokens=${CFG.maxTokens}; retrying once with ${roomier}`);
+      res = await streamTurn(job, mkBody(roomier));
+    }
+  }
+  if (res.error) return { status: 'error', message: res.error };
+  const msg = res.message;
+  const content = typeof msg.content === 'string' ? msg.content : (msg.content || []).map(c => c.text || '').join('');
+  const reasoning = typeof res.reasoning === 'string' ? res.reasoning : '';
+  // One line per turn: a reasoning model can spend the whole budget thinking and answer with empty content,
+  // and that must not reach the page as `done` (the page would call it unreadable JSON).
+  log(`turn finish_reason=${res.finish} content=${content.length} chars reasoning=${reasoning.length} chars`);
+  // The built-in client fails the ask on stop_reason max_tokens (studio/runtime.js askJson); match it.
+  if (res.finish === 'length') return { status: 'error', message: `The model ran out of room mid-answer after a retry with more room (raise HAI_FX_MAX_TOKENS): content ${content.length} chars, reasoning ${reasoning.length} chars.` };
+  // Only a turn that finished goes into the history: a cut-off one would leave broken tool calls behind.
   job.messages.push(msg);
-  const calls = (msg.tool_calls || []).map(tc => {
-    let input = {};
-    try { input = JSON.parse(tc.function.arguments || '{}'); } catch (e) { input = {}; }
-    return { id: tc.id, name: tc.function.name, input };
-  });
+  const calls = [];
+  for (const tc of msg.tool_calls || []) {
+    const fn = tc.function || {};
+    let input;
+    try { input = JSON.parse(fn.arguments || '{}'); }
+    catch (e) { return { status: 'error', message: `The model's ${fn.name} call had arguments that are not JSON (cut off by the token budget?): ${String(fn.arguments || '').slice(0, 160)}` }; }
+    calls.push({ id: tc.id, name: fn.name, input });
+  }
   if (calls.length) return { status: 'tools', calls };
-  return { status: 'done', answer: typeof msg.content === 'string' ? msg.content : (msg.content || []).map(c => c.text || '').join('') };
+  return { status: 'done', answer: content };
 }
 function begin(job) {
   job.pending = chatTurn(job).catch(e => ({ status: 'error', message: e.name === 'AbortError' ? 'cancelled' : String(e.message || e) }));
@@ -145,7 +228,8 @@ if (port) {
     const out = Array.isArray(msg) ? (await Promise.all(msg.map(rpc))).filter(Boolean) : await rpc(msg);
     if (!out || (Array.isArray(out) && !out.length)) { res.writeHead(202).end(); return; }
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(out));
-  }).listen(port, () => log(`listening on http://localhost:${port}/mcp${CFG.token ? '/<token>' : ''}`));
+  }).on('error', e => { log(e.code === 'EADDRINUSE' ? `port ${port} is in use: stop the other copy of this adapter, or start it with --http <another port>` : e.message); process.exit(1); })
+    .listen(port, '127.0.0.1', () => log(`listening on http://127.0.0.1:${port}/mcp${CFG.token ? '/<token>' : ''}`));
 } else {
   let buf = '';
   process.stdin.setEncoding('utf8');

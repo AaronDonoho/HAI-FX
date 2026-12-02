@@ -233,6 +233,7 @@ These are all the options of `tools/serve.mjs`:
 | `--port <number>` | Uses this port. The default is 4790. |
 | `--no-open` | Does not open the web browser. |
 | `--round-agent <name or command>` | Selects the coding agent for rounds (refer to the table above). `off` disables rounds. |
+| `--agent-port <number>` | Port for your own agent (step 2.5). The default is 8787. `off` does not start it. |
 
 > **CAUTION:** Do not make the Studio server available on a network. The server can start a coding
 > agent in this repository. It accepts connections only from your computer (127.0.0.1).
@@ -265,19 +266,29 @@ Ask can use any model through the adapter `agent/hai-fx-agent.mjs`. The adapter 
 is compatible with the OpenAI chat API (for example Ollama, LM Studio, vLLM, llama.cpp or OpenRouter),
 or your own agent through HTTP or a command.
 
-1. Start the adapter. This example uses a model that Ollama serves on your computer:
+1. Copy `.env.example` to `.env` and write your model. The file is at the top of the repository, and
+   Git ignores it. This example uses a model that Ollama serves on your computer:
 
-   ```bash
-   HAI_FX_BASE_URL=http://localhost:11434/v1 HAI_FX_MODEL=<your-model> HAI_FX_TOKEN=<long-random-text> node agent/hai-fx-agent.mjs --http 8787
+   ```
+   HAI_FX_BASE_URL=http://localhost:11434/v1
+   HAI_FX_MODEL=<your-model>
    ```
 
-2. In the Studio, open **Settings** > **Your own agent**.
+2. Start the Studio again:
 
-3. Write the address `http://127.0.0.1:8787/mcp/<long-random-text>`.
+   ```bash
+   node tools/serve.mjs
+   ```
 
-4. Click **Save**. Ask now uses your model.
+The server starts your agent by itself and tells the web page its address, so Ask uses your model. The
+server makes a new token each time it starts, and the adapter listens only on your computer. Variables
+that you set in the shell win over the file, for example
+`HAI_FX_MODEL=<another-model> node tools/serve.mjs`.
 
-For other backends and for your own agent, refer to [agent/README.md](agent/README.md).
+To use an agent that you start yourself instead, run `node agent/hai-fx-agent.mjs --http 8787` and
+write its address `http://127.0.0.1:8787/mcp/<token>` in **Settings** > **Your own agent**. The
+address there wins over the one from `.env`. For other backends and for your own harness, refer to
+[agent/README.md](agent/README.md).
 
 The Studio also has a built-in client for the Anthropic API. To use it, set `ANTHROPIC_API_KEY`
 before you start the server (the web page does not receive the key), or write a key in **Settings** >

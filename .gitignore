@@ -13,3 +13,9 @@ tools/node_modules/
 # Studio data (tools/serve.mjs); backups and exports
 data/
 exports/*.zip
+
+# your settings: model, address and key for Ask (.env.example shows the shape)
+.env
+
+# local state of other coding agents
+.commandcode/

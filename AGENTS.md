@@ -53,7 +53,8 @@ another effect toasts "Options ready for …" and waits in that effect's choice 
 **Your own agent**: the artist's own harness and model (used for Ask when its address is set; with an
 Anthropic key too, a picker next to Ask chooses between them), reached
 over HTTP MCP at the address set in Settings (`node agent/hai-fx-agent.mjs --http 8787`, with
-`HAI_FX_TOKEN`), speaking the step protocol in `agent/PROTOCOL.md` (start / continue / poll / cancel; the
+`HAI_FX_TOKEN`; or, with a backend named in `.env` (see `.env.example`), `node tools/serve.mjs` starts the
+adapter itself and tells the page its address as `HAIFX.info.agent`, so Settings stays empty), speaking the step protocol in `agent/PROTOCOL.md` (start / continue / poll / cancel; the
 page runs `preview_option`, `look_closer` and `see_option`, which returns the rendered image). With the
 agent picked, "Build it properly" is a careful pass by that agent (`mode: 'build'` on the ask item) instead
 of a round. `agent/hai-fx-agent.mjs` is a dependency-free adapter for any OpenAI-compatible API or for the

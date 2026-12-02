@@ -1092,7 +1092,7 @@ function tabChoices(body) {
   if (asks.length) body.append(h('div', { class: 'sec' }, h('h3', { text: 'Your Ask requests' })));
   for (const a of asks) {
     const has = Array.isArray(a.options) && a.options.length, live = a.status === 'running' && S.jobs.has(a.id) && !S.jobs.get(a.id).end;
-    const state = live ? 'asking now…' : a.status === 'running' ? 'stopped when the page slept' : a.status === 'failed' ? 'did not finish' : a.picked ? `you chose ${a.picked}` : a.handedOff ? 'sent for a build' : has ? `${a.options.length} options waiting` : 'no usable options';
+    const state = live ? 'asking now…' : a.status === 'running' ? 'stopped before it finished' : a.status === 'failed' ? 'did not finish' : a.picked ? `you chose ${a.picked}` : a.handedOff ? 'sent for a build' : has ? `${a.options.length} options waiting` : 'no usable options';
     body.append(h('div', { class: 'card' },
       h('div', { class: 'meta' }, h('span', { class: 'dot ' + (has && !a.picked ? 'ai' : a.status === 'failed' || (a.status === 'running' && !live) ? 'warn' : 'ok') }), h('span', { text: ago(a.createdAt) }), h('span', { text: state })),
       h('div', { class: 'txt', text: a.text }), a.comment ? h('div', { class: 'reply', text: a.comment }) : null,
@@ -1697,8 +1697,7 @@ function renderJobs(changed) {
   for (const j of S.jobs.values()) {
     if (j.eid !== EID) continue;
     const btns = j.end ? j.end.actions.map(a => h('button', { class: 'btn small ' + (a.cls || 'ghost'), onclick: a.run }, a.label))
-      : [j.restartOffer ? h('button', { class: 'btn small', onclick: () => { j.restart = true; j.ctl.abort(); } }, 'Restart') : null,
-        h('button', { class: 'btn small ghost', onclick: () => { if (j.phase !== 'looking') j.cancelled = true; j.ctl.abort(); } }, j.phase === 'looking' ? 'Show now' : 'Stop')];
+      : [h('button', { class: 'btn small ghost', onclick: () => { if (j.phase !== 'looking') j.cancelled = true; j.ctl.abort(); } }, j.phase === 'looking' ? 'Show now' : 'Stop')];
     box.append(h('div', { class: 'job' },
       h('div', { class: 'row' }, h('span', { class: 'dot ' + (j.end ? 'warn' : 'ai') }), h('span', { class: 'jt', text: j.text }),
         j.end ? h('button', { class: 'x', 'aria-label': 'Dismiss', onclick: () => { S.jobs.delete(j.id); renderJobs(true); } }, '×') : null),
@@ -1734,7 +1733,24 @@ const sleepFor = (ms, signal) => new Promise((res, rej) => { const t = setTimeou
 function parseAnswer(a) {
   if (a && typeof a === 'object') return a;
   const t = String(a || ''), i = t.indexOf('{'), j = t.lastIndexOf('}');
-  try { return JSON.parse(t.slice(i, j + 1)); } catch (e) { throw Object.assign(new Error('unreadable answer'), { code: 'invalid_json' }); }
+  const bad = () => {
+    const seen = t.trim() ? (t.length > 160 ? t.trim().slice(0, 160) + '…' : t.trim()) : '(empty)';
+    return Object.assign(new Error('unreadable answer: ' + JSON.stringify(seen)), { code: 'invalid_json' });
+  };
+  // The outer JSON.parse below deliberately tolerates prose around an answer. Do not let that turn an
+  // early-closed answer followed by an incomplete trailing option into a valid, shorter answer.
+  if (/^\s*,\s*\{/.test(t.slice(j + 1))) throw bad();
+  try { return JSON.parse(t.slice(i, j + 1)); }
+  catch (e) {
+    // A model sometimes closes the answer too early and then carries on, so the text holds one complete
+    // object followed by more options: "{…, options: [A]} , {label: B…". Keep the options it did finish and
+    // lift the ones after the early close into the same array. Nothing is invented; the text is read as the
+    // author meant it. (Measured on glm-5.3: 2 of 8 answers come back this way.)
+    const repaired = HAIFX.repairAnswer(t.slice(i, j + 1));
+    if (repaired) return repaired;
+    // Say what came back: an empty answer, a cut-off one and a prose one must not look the same to the artist.
+    throw bad();
+  }
 }
 // One model call for a job: prompt, images and page tools in; the JSON answer out. With the artist's agent the page
 // drives the protocol: start, then run the tools it calls and continue, or poll while it thinks, until done.
@@ -1763,7 +1779,10 @@ async function think(job, prompt, o) {
           results.push(Object.assign({ id: c.id, output: typeof r === 'string' ? r : JSON.stringify(r) }, imgs.length ? { images: imgs } : {}));
         }
         out = await agentCall(Object.assign({ op: 'continue', job: id, results }, state), signal);
-      } else { await sleepFor(1500, signal); out = await agentCall(Object.assign({ op: 'poll', job: id }, state), signal); }
+      } else if (out.status === 'pending') { await sleepFor(1500, signal); out = await agentCall(Object.assign({ op: 'poll', job: id }, state), signal); }
+      // Only `pending` means come back and poll. Any other status is not this protocol: fail at once and say what
+      // arrived, instead of polling 400 times and blaming the agent for not finishing.
+      else throw Object.assign(new Error('answered with status ' + (out.status === undefined ? '(none)' : JSON.stringify(String(out.status))) + ', not one of tools, pending, done, error'), { code: 'agent_error' });
     }
     throw Object.assign(new Error('The agent did not finish.'), { code: 'agent_error' });
   } finally { signal.removeEventListener('abort', stop); }
@@ -1810,7 +1829,16 @@ async function askOnce(job) {
   }
   const prompt = askPrompt(job.text, cx, job.kind);
   setJob(job, `${who(job)} is thinking… (it tries its ideas before answering: often a minute or two)`, 'thinking');
-  let res = await think(job, prompt, { images: images.filter(Boolean), tools });
+  // A malformed answer is worth one more try, the same way a shader that does not compile gets one: the
+  // model knows what it meant. The excerpt says what arrived, so it can see what went wrong.
+  let res;
+  try { res = await think(job, prompt, { images: images.filter(Boolean), tools }); }
+  catch (e) {
+    if (e.code !== 'invalid_json') throw e;
+    setJob(job, 'The answer came back malformed; asking once more…');
+    res = await think(job, prompt + '\n\nYour previous reply was not valid JSON and could not be read: ' + e.message.replace(/^unreadable answer:\s*/, '') +
+      '\nReply again with the whole JSON object and nothing else. Check that every bracket and brace is closed exactly once, and that the "options" array holds only complete option objects.', { images: images.filter(Boolean), tools });
+  }
   const build = r => (r && Array.isArray(r.options) ? r.options : []).slice(0, 4)
     .map((o, i) => { const x = inCx(cx, () => applyAskOption(started, o || {})); return x && { key: 'BCDE'[i], label: String(o.label || 'Option ' + (i + 1)).slice(0, 80), effect: x.effect, ops: x.ops }; })
     .filter(Boolean);
@@ -1844,7 +1872,7 @@ async function askOnce(job) {
       const o2 = build(r2), bad2 = new Set(broken(o2).map(b => b.o)), was = Object.fromEntries(opts.map(o => [o.key, o]));
       const merged = o2.map(o => (bad2.has(o) ? was[o.key] : o)).filter(Boolean);
       if (merged.length) { res = Object.assign({}, res, { understood: r2.understood || res.understood, cannot: typeof r2.cannot === 'string' ? r2.cannot : res.cannot, options: r2.options }); opts = merged; }
-    } catch (e) { if (job.restart) throw e; }
+    } catch (e) {}
   }
   return { res, opts };
 }
@@ -1875,14 +1903,24 @@ async function runAsk(again) {
   const cx = askContext(started); cx.prior = again && again.prior;
   const job = { id, eid: cx.eid, items: cx.items, name: cx.name, text, kind: (again && again.kind) || 'ask', backend, cx, ctl: new AbortController(), calls: 0, status: '', phase: 'thinking' };
   S.jobs.set(id, job); setJob(job, `${who(job)} is starting…`); renderJobs(true);
-  let slept = document.hidden, hiddenAt = document.hidden ? Date.now() : 0;
+  // A hidden tab, a sleeping phone and a discarded page all raise the same event, so ask a second question:
+  // was this page actually stopped, or just in another tab? A hidden tab still runs its timers, throttled to
+  // 1/s for the first five minutes; a frozen page or a sleeping device runs none, which leaves a much bigger
+  // gap. That gap is the evidence, so a tab switch is never mistaken for a sleep.
+  let hiddenAt = document.hidden ? Date.now() : 0, lastTick = Date.now(), froze = false;
+  const frozenNow = () => {
+    const now = Date.now();
+    // After five minutes a background tab can be throttled to one timer per minute. Allow that interval,
+    // but still recognize a page that stopped for longer, including a device asleep for many minutes.
+    const limit = now - hiddenAt < 300000 ? 5000 : 65000;
+    return !!(hiddenAt && now - lastTick > limit);
+  };
+  const beat = setInterval(() => { if (frozenNow()) froze = true; lastTick = Date.now(); }, 1000);
   const onVis = () => {
-    if (document.hidden) { slept = true; hiddenAt = Date.now(); return; }
-    // back from sleep with the call still pending: it may have been cut off, so offer a restart
-    if (hiddenAt && Date.now() - hiddenAt > 15000 && S.jobs.get(id) === job && !job.end) {
-      job.end = null; setJob(job, 'Still waiting after your phone slept.');
-      job.restartOffer = true; renderJobs();
-    }
+    if (document.hidden) { hiddenAt = Date.now(); lastTick = Date.now(); return; }
+    if (frozenNow()) froze = true;
+    hiddenAt = 0;
+    lastTick = Date.now();
   };
   document.addEventListener('visibilitychange', onVis);
   if (S.db) await S.db.doc(cx.items + '/' + id).set({ kind: 'ask', text, base: started, baseVersion: cx.baseVersion, status: 'running', tags: ['ask'], author: 'you',
@@ -1895,11 +1933,13 @@ async function runAsk(again) {
     for (let attempt = 0; !out; attempt++) {
       try { out = await askOnce(job); }
       catch (e) {
-        if (job.restart) throw e;
-        if ((slept || document.hidden) && attempt === 0 && !job.ctl.signal.aborted && e.code !== 'not_granted' && e.code !== 'rate_limited') {
-          setJob(job, 'Your phone slept during the ask; it will ask again when you are back.');
-          await whenVisible(); slept = false;
-          setJob(job, 'Your phone slept during the ask; asking again…');
+        // A call that dies while the page is stopped is likely the page being frozen: ask again once when the
+        // artist is back. A tab switch leaves the call alive, so it is never retried just for changing tabs.
+        if ((froze || frozenNow()) && attempt === 0 && !job.ctl.signal.aborted && e.code !== 'not_granted' && e.code !== 'rate_limited') {
+          froze = false;
+          setJob(job, 'The ask did not finish; it will try again when you are back.');
+          await whenVisible();
+          setJob(job, 'Asking again…');
           continue;
         }
         throw e;
@@ -1917,14 +1957,16 @@ async function runAsk(again) {
     else if (S.overlay) toast('Options ready: ' + text.slice(0, 40), { label: 'Show', run: () => openAsk(doc, live) });
     else openAsk(doc, live);
   } catch (e) {
-    if (job.restart) { S.jobs.delete(id); return runAsk({ id, text, base: started, backend, kind: job.kind, prior: cx.prior }); }
     if (e.code === 'cancelled' || job.cancelled) { updateAsk(id, { status: 'cancelled' }, job.items); S.jobs.delete(id); renderJobs(true); return; }
     updateAsk(id, { status: 'failed', error: e.code || 'error' }, job.items);
-    const msg = ASK_ERR[e.code] || (e.code === 'agent_error' ? `${who(job)}: ${e.message}` : 'The ask did not finish (' + (e.code || 'error') + ').');
+    // invalid_json carries what came back (an empty answer, a cut-off one, prose): show it after the plain hint.
+    const msg = (ASK_ERR[e.code] || (e.code === 'agent_error' ? `${who(job)}: ${e.message}` : 'The ask did not finish (' + (e.code || 'error') + ').')) +
+      (e.code === 'invalid_json' && e.message ? ' It said: ' + e.message.replace(/^unreadable answer:\s*/, '') : '');
     end(msg, e.code === 'not_granted' || e.code === 'agent_missing' ? [] : [
       { label: 'Ask again', run: () => { S.jobs.delete(id); runAsk({ id, text, base: started, backend, kind: job.kind, prior: cx.prior }); } },
       { label: buildLabel(), run: () => { S.jobs.delete(id); renderJobs(true); buildIt({ id, text, base: started }); } }]);
   } finally {
+    clearInterval(beat);
     document.removeEventListener('visibilitychange', onVis);
     if (wl) wl.release().catch(() => {});
     if (job.eid === EID) renderChoiceBar();
@@ -2518,7 +2560,7 @@ function openSettings(why) {
   const st = HAIFX.settings.get(), server = HAIFX.tier === 'server', info = HAIFX.info || {};
   const key = h('input', { class: 'tin', type: 'password', value: st.apiKey, autocomplete: 'off', spellcheck: 'false', placeholder: server && info.ask ? 'not needed: the server has one' : 'sk-ant-…', 'aria-label': 'Anthropic API key' });
   const model = h('input', { class: 'tin', value: st.model, spellcheck: 'false', placeholder: 'claude-opus-5-5', 'aria-label': 'Anthropic model' });
-  const agent = h('input', { class: 'tin', value: st.agentUrl, spellcheck: 'false', placeholder: 'http://127.0.0.1:8787/mcp/<token>', 'aria-label': 'Address of your own agent' });
+  const agent = h('input', { class: 'tin', value: st.agentUrl, spellcheck: 'false', placeholder: info.agent || 'http://127.0.0.1:8787/mcp/<token>', 'aria-label': 'Address of your own agent' });
   const file = h('input', { type: 'file', accept: '.zip,application/zip', hidden: true, onchange: e => { const f = e.target.files[0]; if (f) restoreBackup(f); } });
   const p = t => h('p', { class: 'muted', text: t });
   const where = !HAIFX.tier ? [p('This browser will not save data for this page (a private window?): edits stay in this tab until it closes.')]
@@ -2541,7 +2583,8 @@ function openSettings(why) {
           h('button', { class: 'btn small ghost', onclick: () => file.click() }, 'Restore from a backup…'), file) : null,
         HAIFX.tier ? p('A backup is one zip of every effect, version, note and image. Restoring adds what it holds and replaces items with the same name. It also opens in the local Studio (unzip it as its data folder).') : null),
       h('section', { class: 'sec' }, h('h3', { text: 'Ask: your own agent (any model)' }),
-        p('Any model or harness through agent/hai-fx-agent.mjs --http 8787: Ollama, LM Studio, vLLM, OpenRouter, any OpenAI-compatible API, or your own harness (see agent/README.md).'),
+        p('Any model or harness through agent/hai-fx-agent.mjs: Ollama, LM Studio, vLLM, OpenRouter, any OpenAI-compatible API, or your own harness (see agent/README.md).'),
+        server ? p(info.agent ? 'This server started your agent from .env. To use another one, write its address here.' : 'Set HAI_FX_BASE_URL and HAI_FX_MODEL (or HAI_FX_HARNESS_URL) in .env, then restart the server, and it starts your agent. Or write the address of an agent you started yourself.') : null,
         h('label', { class: 'field' }, h('span', { text: 'Address' }), agent)),
       h('section', { class: 'sec' }, h('h3', { text: 'Ask: Anthropic API (built in)' }),
         p(server && info.ask ? 'The HAI-FX server on this computer has Anthropic API credentials. A key here would be used instead.' : 'A key here is kept in this browser only, and asks are billed to it. Not needed when you use your own agent.'),

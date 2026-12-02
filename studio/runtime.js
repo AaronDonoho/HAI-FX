@@ -217,8 +217,73 @@
   });
   function parseJson(text) {
     const t = String(text || ''), i = t.indexOf('{'), j = t.lastIndexOf('}');
-    try { return JSON.parse(t.slice(i, j + 1)); } catch (e) { throw fail('invalid_json', 'The model did not answer with JSON.'); }
+    if (/^\s*,\s*\{/.test(t.slice(j + 1))) throw fail('invalid_json', 'The model did not answer with complete JSON: ' + JSON.stringify(t.slice(j + 1).trim().slice(0, 160)));
+    try { return JSON.parse(t.slice(i, j + 1)); }
+    catch (e) {
+      // A model sometimes closes the answer too early and then keeps writing: recover the options it did
+      // finish (repairAnswer below); a genuinely broken answer still fails.
+      const fixed = repairAnswer(t.slice(i, j + 1));
+      if (fixed) return fixed;
+      throw fail('invalid_json', 'The model did not answer with JSON.');
+    }
   }
+  // Repair an answer that was written as a valid prefix and then went wrong: models here tend to either close
+  // the object early and keep adding options ("{…, options: [A]} , {label: B…"), or miscount the closing braces
+  // around an option. Both leave the good options intact, so read the options array structurally instead of
+  // trusting the outer braces: take every complete object in it and stop at the first thing that is not one.
+  // Nothing is invented. Returns null when nothing usable is there, so a genuinely broken answer still fails.
+  // Shared with the page (HAIFX.repairAnswer), whose agent answers go through the same repair.
+  function repairAnswer(s) {
+    const m = /"options"\s*:\s*\[/.exec(s);
+    if (!m) return null;
+    const asOption = t => {
+      t = t.trim();
+      if (!t.startsWith('{') || !t.endsWith('}')) return null;
+      try {
+        const o = JSON.parse(t);
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+        return (typeof o.label === 'string' || (o.patch && typeof o.patch === 'object')) ? o : null;
+      } catch (e) { return null; }
+    };
+    const opts = [];
+    let i = m.index + m[0].length, arrayClose = false, objectClose = false;
+    while (i < s.length) {
+      // Skip separators and the stray closers a miscounted option leaves behind (each option below is
+      // validated as a whole object, so anything skipped here cannot become a false option).
+      while (i < s.length && /[\s,\]}]/.test(s[i])) {
+        if (s[i] === ']') arrayClose = true;
+        if (s[i] === '}') objectClose = true;
+        i++;
+      }
+      if (i >= s.length || s[i] !== '{') break;
+      // Find where this option ends by trying every point the braces return to zero, in order: a miscounted
+      // option closes too early first and only parses at a later one.
+      let depth = 0, inStr = false, esc = false;
+      const closes = [];
+      for (let k = i; k < s.length; k++) {
+        const c = s[k];
+        if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+        if (c === '"') { inStr = true; continue; }
+        if (c === '{' || c === '[') depth++;
+        else if (c === '}' || c === ']') { depth--; if (depth === 0) closes.push(k); }
+      }
+      let v = null, end = -1;
+      for (const k of closes) { const o = asOption(s.slice(i, k + 1)); if (o) { v = o; end = k; break; } }
+      if (!v) break;
+      opts.push(v);
+      i = end + 1;
+      arrayClose = objectClose = false;
+    }
+    // Do not turn a cut-off answer into a shorter successful one: all text must have been consumed, and the
+    // malformed outer structure must at least show both an options-array close and an answer-object close.
+    if (!opts.length || i < s.length || !arrayClose || !objectClose) return null;
+    let base = null;
+    try { base = JSON.parse(s.slice(0, m.index).replace(/[,\s]+$/, '') + '}'); } catch (e) { base = null; }
+    if (!base || typeof base !== 'object' || Array.isArray(base)) base = {};
+    base.options = opts;
+    return base;
+  }
+  RT.repairAnswer = repairAnswer;
   async function askJson(create, prompt, o) {
     o = o || {};
     const tools = o.tools || [], signal = o.signal;
@@ -263,7 +328,8 @@
   }
 
   // ------------------------------------------------------------------ your own agent (MCP over HTTP)
-  // agent/hai-fx-agent.mjs --http <port> serves it; the URL (with its token) is set in Settings.
+  // agent/hai-fx-agent.mjs --http <port> serves it; the URL (with its token) is set in Settings, or this
+  // server started one from .env and tells the page its address (RT.info.agent).
   function makeMcp(url) {
     let n = 0;
     return {
@@ -421,7 +487,7 @@
       case 'downloads': return downloads;
       case 'rounds': return server ? rounds : null;
       case 'sample': return server && RT.info.ask && !s.apiKey ? makeSample(serverCreate) : s.apiKey ? makeSample(browserCreate) : null;
-      case 'mcp': return s.agentUrl ? makeMcp(s.agentUrl) : null;
+      case 'mcp': return s.agentUrl ? makeMcp(s.agentUrl) : RT.info.agent ? makeMcp(RT.info.agent) : null;
       default: return null;
     }
   };

@@ -3,6 +3,7 @@
 //
 //   node tools/serve.mjs [--port 4790] [--data ./data] [--host 127.0.0.1] [--no-open]
 //                        [--round-agent claude|codex|gemini|opencode|"<command with {prompt}>"]
+//                        [--agent-port 8787]
 //
 // Serves the Studio (studio/index.html + runtime.js + templates.json, core/fx*.js) and keeps every
 // document as a JSON file in the data folder:
@@ -15,7 +16,12 @@
 //
 // Ask (built-in Anthropic API client): the page runs the tool loop and this server makes each model
 // call with the Anthropic SDK, using ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN or an `ant auth login`
-// profile (keys stay here). Ask with any other model goes from the page to agent/hai-fx-agent.mjs.
+// profile (keys stay here). Ask with any other model goes from the page to agent/hai-fx-agent.mjs:
+// when HAI_FX_BASE_URL + HAI_FX_MODEL (or HAI_FX_HARNESS_URL / HAI_FX_HARNESS_CMD) are set here or in
+// .env at the top of the repository, this server starts the adapter by itself and tells the page its
+// address, so Ask needs no second command and no address in Settings.
+//
+// Environment: read from this shell or from .env at the top of the repository (KEY=value lines).
 // Rounds: "Send to <agent>" starts a command-line coding agent in the repo with the round's prompt
 // (--round-agent or HAI_FX_ROUND_AGENT: a preset name or a full command; else the first preset that
 // is installed). Its log goes to <data>/rounds/.
@@ -33,12 +39,15 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
+const log = (...a) => console.log('[hai-fx]', ...a);
+// .env at the top of the repository: HAI_FX_BASE_URL and the like live there instead of in every command
+// line. Variables already set in the shell win, so one command can still override one value.
+try { process.loadEnvFile(path.join(ROOT, '.env')); } catch (e) { if (e.code !== 'ENOENT') log('.env: ' + e.message); }
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d; };
 const PORT = +opt('port', process.env.HAI_FX_PORT || 4790);
 const HOST = opt('host', process.env.HAI_FX_HOST || '127.0.0.1');
 const DATA = path.resolve(opt('data', process.env.HAI_FX_DATA || path.join(ROOT, 'data')));
-const log = (...a) => console.log('[hai-fx]', ...a);
 
 fs.mkdirSync(path.join(DATA, 'assets'), { recursive: true });
 // marks a live data folder: round.mjs writes straight into it instead of printing database writes
@@ -167,6 +176,25 @@ function startRound(effect, text) {
   return r;
 }
 
+// ------------------------------------------------------------------ Ask with your own agent (started here)
+// With a backend configured (HAI_FX_BASE_URL + HAI_FX_MODEL, or HAI_FX_HARNESS_URL / HAI_FX_HARNESS_CMD, in the
+// shell or in .env) this server runs agent/hai-fx-agent.mjs itself and hands the page its address, so Ask with any
+// model is one command: node tools/serve.mjs. --agent-port off leaves the adapter to you.
+const AGENT_PORT = +opt('agent-port', process.env.HAI_FX_AGENT_PORT || 8787);
+const AGENT_TOKEN = process.env.HAI_FX_TOKEN || crypto.randomBytes(16).toString('hex');
+const agentWanted = !!(process.env.HAI_FX_BASE_URL && process.env.HAI_FX_MODEL) || !!(process.env.HAI_FX_HARNESS_URL || process.env.HAI_FX_HARNESS_CMD);
+const agentUrl = AGENT_PORT && agentWanted ? `http://127.0.0.1:${AGENT_PORT}/mcp/${AGENT_TOKEN}` : '';
+let agentProc = agentUrl ? spawn(process.execPath, [path.join(HERE, '..', 'agent', 'hai-fx-agent.mjs'), '--http', String(AGENT_PORT)], {
+  cwd: ROOT, stdio: ['ignore', 'inherit', 'inherit'], env: Object.assign({}, process.env, { HAI_FX_TOKEN: AGENT_TOKEN }),
+}) : null;
+if (agentProc) {
+  agentProc.on('error', e => { agentProc = null; log('could not start your agent: ' + e.message); });
+  agentProc.on('exit', (code, sig) => { if (agentProc) { agentProc = null; log(`your agent stopped (${sig || code}); is port ${AGENT_PORT} free? Ask with your own agent is off.`); } });
+}
+const stopAgent = () => { const p = agentProc; agentProc = null; if (p) p.kill(); };
+process.on('exit', stopAgent);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { stopAgent(); process.exit(0); });
+
 // ------------------------------------------------------------------ http
 const allowedHosts = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`, `[::1]:${PORT}`, `${HOST}:${PORT}`]);
 const send = (res, code, body, type) => { res.writeHead(code, { 'content-type': type || 'application/json', 'cache-control': 'no-store' }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
@@ -189,7 +217,7 @@ const server = http.createServer(async (req, res) => {
       return fs.createReadStream(f).pipe(res);
     }
     if (p === '/favicon.ico') { res.writeHead(204).end(); return; }
-    if (p === '/api/hello') return send(res, 200, { app: 'hai-fx', version: 1, data: DATA, ask: hasAskCreds(), rounds: AGENT ? AGENT.name : false });
+    if (p === '/api/hello') return send(res, 200, { app: 'hai-fx', version: 1, data: DATA, ask: hasAskCreds(), rounds: AGENT ? AGENT.name : false, agent: agentProc ? agentUrl : '' });
     if (p === '/api/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
       res.write(': hello\n\n'); clients.add(res); req.on('close', () => clients.delete(res)); return;
@@ -260,6 +288,7 @@ server.listen(PORT, HOST, () => {
   log(`Studio on ${u}`);
   log(`data folder ${DATA}`);
   log(`Ask (Anthropic API): ${hasAskCreds() ? 'through this server' : 'no credentials here (the page can use its own key, or your own agent)'} · rounds: ${AGENT ? AGENT.name + ' (' + AGENT.argv[0] + ')' : 'no coding agent found (--round-agent)'}`);
+  log(`Ask (your own agent): ${agentProc ? 'starting at ' + agentUrl : agentWanted ? 'not started (--agent-port off)' : 'no backend set in .env (HAI_FX_BASE_URL + HAI_FX_MODEL)'}`);
   if (!argv.includes('--no-open') && process.env.HAI_FX_NO_OPEN !== '1') {
     const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
     try { spawn(cmd, process.platform === 'win32' ? ['/c', 'start', '', u] : [u], { stdio: 'ignore', detached: true }).on('error', () => {}).unref(); } catch (e) {}
