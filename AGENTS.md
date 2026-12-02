@@ -39,7 +39,13 @@ then B, C…; four moments) and asks once more with that image: the model fixes 
 keeps the rest (a revised option that no longer compiles falls back to the first one; "Show now" skips
 the look). An
 option can patch params, add layers (any catalog type, at a position), remove or move layers, and
-say what it `cannot` do. When nothing fits, the artist hands it to a round in one tap ("Have <agent> build it properly" sends it at once). Every ask is a `kind: "ask"` item saved the moment it
+say what it `cannot` do. The agent decides before its first preview: when a request cannot be done, or is
+ambiguous in a way that changes the result (isometric or top-down?), it answers at once with `options: []`
+and either `cannot` or one `question` `{text, choices}` (the page shows the choices as buttons and asks once
+more with the answer). Every preview that works is a **draft**: the job row shows "See N drafts" while the ask
+goes on (taking one ends it), every tool result carries the call count and, every 5th call, a reminder to
+show a fresh draft, and if the ask is stopped or fails (out of room, agent error) the last four drafts open
+as the options ("Unfinished: …"). When nothing fits, the artist hands it to a round in one tap ("Have <agent> build it properly" sends it at once). Every ask is a `kind: "ask"` item saved the moment it
 starts (`status: running`), updated with its options when they arrive (`open`), and with the pick
 (`addressed`) or `handedOff: true`; `failed`/`cancelled` otherwise. So options survive reloads,
 later asks and phones that sleep: the choice bar and Choices tab reopen them from the database, a
@@ -172,6 +178,12 @@ the engines). It catches regressions that single-effect checks miss.
   without a new type: Ask writes them, the Studio compiles them (`FXGPU.check`) and asks once more
   with the compiler's errors, and they export like any GPU layer. The catalog prints their rules.
   Verify one with `fx.mjs runtime` before shipping: Godot is stricter than WebGL.
+  **Camera** (3D, or any view from an angle): the layer has Turn (`camYaw`), Tilt (`camPitch`), Spin
+  (`camSpin`, whole turns over the effect), Zoom and Pan sliders (shown once the code uses `camOrigin`,
+  `camDir`, `camProject`, `camBasis`, `sdBox3` or `sdCylY`; orthographic: 45 + 35.264 is isometric, 26.565
+  is pixel-art 2:1). They are ordinary uniforms, so the artist turns them in the Studio and a game can set
+  them live. `fx/iso-block` is the worked example (ray-marched SDFs); a 3D look is a camera on a 3D shape,
+  never a squash of a flat picture.
   **Palette cycle** (`cycle`) flows colors through a ramp of palette slots (`c0..c15`, first `count`):
   from a sprite drawn in ramp colors (others stay as drawn), from a still of the layers below frozen
   at `freezeFrame` (brightness picks the ramp position; those layers are replaced and export as ONE

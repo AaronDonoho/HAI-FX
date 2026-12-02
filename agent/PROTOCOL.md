@@ -48,6 +48,12 @@ its conversation there instead of in memory).
               "remove": ["layerId"], "move": [{"id": "layerId", "position": "bottom"}]}]}
 ```
 
+Instead of options, an answer may ask one short question (at most once per ask; the page shows the choices as
+buttons and starts again with the answer in the prompt): `{"understood": "…", "options": [], "question":
+{"text": "Isometric or top-down?", "choices": ["Isometric", "Top-down"]}}`. With `cannot` set and no options it
+means the ask needs something the tool lacks. Every `preview_option` that works is shown to the artist as a
+draft at once; if the ask fails or is stopped, the page shows those drafts as the options.
+
 The prompt spells this out with the layer catalog; the page applies, checks and renders every option the
 same way whoever answered.
 

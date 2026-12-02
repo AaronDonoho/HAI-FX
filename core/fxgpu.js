@@ -80,8 +80,33 @@ float loopT() { return u_loop > 0.5 ? u_phase : u_time; }
 float lumi(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 `;
 
+  // Camera for custom shader layers (3D by ray marching, or 2D drawing from projected points). Prepended to the
+  // layer's code, so it sees the layer's own uniforms: the artist turns, tilts, zooms and pans with sliders
+  // (and a game can set the same uniforms). Orthographic, so tilt 35.264 + turn 45 is true isometric.
+  // World: x right, y up, z toward the viewer at turn 0 / tilt 0; 1 unit = half the frame at zoom 1.
+  const CAM = `
+mat3 camBasis() {
+  float yw = (u_camYaw + 360.0 * u_camSpin * u_phase) * PI / 180.0, pt = u_camPitch * PI / 180.0;
+  float cy = cos(yw), sy = sin(yw), cp = cos(pt), sp = sin(pt);
+  return mat3(vec3(cy, 0.0, -sy), vec3(-sy * sp, cp, -cy * sp), vec3(sy * cp, sp, cy * cp)); // right, up, toward the camera
+}
+vec3 camDir() { return -camBasis()[2]; }
+vec3 camOrigin(vec2 uv) {
+  vec2 s = (P(uv) - vec2(u_camPanX, u_camPanY)) / max(u_camZoom, 0.05);
+  mat3 B = camBasis();
+  return B[0] * s.x - B[1] * s.y + B[2] * 8.0;
+}
+vec2 camProject(vec3 w) {
+  mat3 B = camBasis();
+  return vec2(dot(w, B[0]), -dot(w, B[1])) * u_camZoom + vec2(u_camPanX, u_camPanY);
+}
+float sdBox3(vec3 p, vec3 b) { vec3 q = abs(p) - b; return length(max(q, vec3(0.0))) + min(max(q.x, max(q.y, q.z)), 0.0); }
+float sdCylY(vec3 p, float r, float h) { vec2 d = abs(vec2(length(p.xz), p.y)) - vec2(r, h); return min(max(d.x, d.y), 0.0) + length(max(d, vec2(0.0))); }
+`;
+  const CAM_LINES = CAM.split('\n').length;
+
   // A sprite source is fitted inside the frame, centered, then scaled/offset/rotated by the layer.
-  const SRC = (name, premulInShader, flipV) => `
+  const SRC =(name, premulInShader, flipV) => `
 vec2 srcUV_${name}(vec2 uv, float scale, vec2 off, float rotDeg) {
   vec2 sz = max(u_${name}_size, vec2(1.0));
   vec2 fit = sz / max(sz.x, sz.y);
@@ -100,7 +125,7 @@ vec4 src_${name}(vec2 st) {
 
   const P = (key, label, type, def, extra) => Object.assign({ key, label, type, def }, extra || {});
   const NOUNI = t => t === 'code' || t === 'text'; // params that are not shader uniforms
-  const T = 'Timing', SH = 'Shape', MO = 'Motion', LK = 'Look', CO = 'Color', SR = 'Sprite';
+  const T = 'Timing', SH = 'Shape', MO = 'Motion', LK = 'Look', CO = 'Color', SR = 'Sprite', CM = 'Camera';
   const SPRITE = [P('source', 'Sprite', 'source', '', { group: SR }), P('scale', 'Scale', 'num', 0.8, { min: 0.1, max: 2, step: 0.01, group: SR }),
     P('offsetX', 'Offset X', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: SR }), P('offsetY', 'Offset Y', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: SR }),
     P('rotation', 'Rotation', 'angle', 0, { min: -180, max: 180, step: 1, unit: '°', group: SR })];
@@ -667,8 +692,15 @@ vec4 fx(vec2 uv) {
         P('a', 'A', 'num', 0.5, { min: 0, max: 1, step: 0.01, group: LK }), P('b', 'B', 'num', 0.5, { min: 0, max: 1, step: 0.01, group: LK }),
         P('c', 'C', 'num', 0.5, { min: 0, max: 1, step: 0.01, group: LK }), P('d', 'D', 'num', 0.5, { min: 0, max: 1, step: 0.01, group: LK }),
         P('colorA', 'Color A', 'color', 'white', { group: CO }), P('colorB', 'Color B', 'color', 'hot', { group: CO }), P('colorC', 'Color C', 'color', 'deep', { group: CO }),
+        // the Studio shows these only once the code uses the camera
+        P('camYaw', 'Turn', 'angle', 0, { min: -180, max: 180, step: 1, unit: '°', group: CM, uses: 'u_cam|cam[A-Z]', help: 'Turns the camera around the object. 45 with a tilt of 35.26 is isometric.' }),
+        P('camPitch', 'Tilt', 'angle', 0, { min: -90, max: 90, step: 0.5, unit: '°', group: CM, uses: 'u_cam|cam[A-Z]', help: 'How far the camera looks down: 0 = level, 90 = from straight above, 35.26 = isometric, 26.57 = pixel-art 2:1.' }),
+        P('camSpin', 'Spin', 'int', 0, { min: -4, max: 4, group: CM, uses: 'u_cam|cam[A-Z]', help: 'Whole turns around the object over the effect (a turntable; it loops exactly).' }),
+        P('camZoom', 'Zoom', 'num', 1, { min: 0.2, max: 4, step: 0.01, group: CM, uses: 'u_cam|cam[A-Z]' }),
+        P('camPanX', 'Pan X', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: CM, uses: 'u_cam|cam[A-Z]' }), P('camPanY', 'Pan Y', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: CM, uses: 'u_cam|cam[A-Z]' }),
       ],
-      guide: `custom shader layer (type "shader"): params.code is GLSL ES 3.00 defining vec4 fx(vec2 uv), returning PREMULTIPLIED rgba (rgb already multiplied by alpha). uv is 0..1, y down; P(uv) gives -1..1 (u). Uniforms: u_a u_b u_c u_d (sliders 0..1; name them in params.names, e.g. "Radius,Width,Speed,Glow"), u_colorA u_colorB u_colorC (vec3), u_time (s), u_frame, u_frames, u_phase (0..1 over the effect), u_size (px), u_seed, u_loop, u_tile. Library: PI, h21(vec2)->0..1 hash, h22(vec2)->vec2, vnoise(vec2 p, vec2 per), fbm(vec2 p, vec2 per, int octaves), ridge(p, per, oct), worley(p, per), PER(cells) (per = PER(n) tiles when the effect tiles, else vec2(4096.0)), rot2(angle)->mat2, sdSeg(p, a, b), ease(id, t), loopT() (phase if looping else seconds; use whole-number multiples of 2*PI*loopT() to loop seamlessly), lumi(vec3). Rules (or Godot/Defold builds break): float literals everywhere (1.0 not 1, vec2(1.0, 0.0)), no implicit int/float mixing, no global variables except const, no texture reads, hash with h21/h22 (never fract(sin(...))), loops with constant bounds (break early for variable counts). Helper functions may be defined above fx.`,
+      guide: `custom shader layer (type "shader"): params.code is GLSL ES 3.00 defining vec4 fx(vec2 uv), returning PREMULTIPLIED rgba (rgb already multiplied by alpha). uv is 0..1, y down; P(uv) gives -1..1 (u). Uniforms: u_a u_b u_c u_d (sliders 0..1; name them in params.names, e.g. "Radius,Width,Speed,Glow"), u_colorA u_colorB u_colorC (vec3), u_time (s), u_frame, u_frames, u_phase (0..1 over the effect), u_size (px), u_seed, u_loop, u_tile. Library: PI, h21(vec2)->0..1 hash, h22(vec2)->vec2, vnoise(vec2 p, vec2 per), fbm(vec2 p, vec2 per, int octaves), ridge(p, per, oct), worley(p, per), PER(cells) (per = PER(n) tiles when the effect tiles, else vec2(4096.0)), rot2(angle)->mat2, sdSeg(p, a, b), ease(id, t), loopT() (phase if looping else seconds; use whole-number multiples of 2*PI*loopT() to loop seamlessly), lumi(vec3). Rules (or Godot/Defold builds break): float literals everywhere (1.0 not 1, vec2(1.0, 0.0)), no implicit int/float mixing, no global variables except const, no texture reads, hash with h21/h22 (never fract(sin(...))), loops with constant bounds (break early for variable counts). Helper functions may be defined above fx.
+3D / camera (a model seen from any angle: ray-march SDFs, or draw 2D shapes at projected points): the layer has Camera sliders the artist turns, tilts, zooms and pans (params camYaw/camPitch in degrees, camSpin whole turns over the effect, camZoom, camPanX/camPanY); they appear once your code uses the camera, so never write your own rotation for the view. World: x right, y up, z toward the viewer, 1 unit = half the frame, the object near the origin. Orthographic helpers: camOrigin(uv) + camDir() give the ray of a pixel (march t from 0 to 16); camProject(vec3) gives where a world point lands in P() units (y down: length(P(uv) - camProject(w))); camBasis() columns are right, up, toward-camera. sdBox3(p, halfSize), sdCylY(p, radius, halfHeight) are SDFs; write your own map(vec3). For an isometric look set camYaw=45 and camPitch=35.264 (pixel-art 2:1: 26.565) and name nothing else; to show tops, roofs and floors, model them in 3D, never squash a 2D picture. Pattern: float map(vec3 p) { return min(sdBox3(p, vec3(0.5, 0.2, 0.5)), sdCylY(p - vec3(0.0, 0.4, 0.0), 0.2, 0.2)); } vec4 fx(vec2 uv) { vec3 ro = camOrigin(uv), rd = camDir(); float t = 0.0, md = 1e3; bool hit = false; for (int i = 0; i < 64; i++) { float d = map(ro + rd * t); md = min(md, d); if (d < 0.002) { hit = true; break; } t += d; if (t > 16.0) break; } float px = 2.0 / (u_size * max(u_camZoom, 0.05)); float a = hit ? 1.0 : clamp(1.0 - md / px, 0.0, 1.0); if (a <= 0.0) return vec4(0.0); vec3 p = ro + rd * t; vec2 e = vec2(0.002, 0.0); vec3 n = normalize(vec3(map(p + e.xyy) - map(p - e.xyy), map(p + e.yxy) - map(p - e.yxy), map(p + e.yyx) - map(p - e.yyx))); float l = 0.35 + 0.65 * max(dot(n, normalize(vec3(-0.5, 0.8, 0.6))), 0.0); return vec4(mix(u_colorC, u_colorA, l) * a, a); } Keep the step count low (32-64) and the shape simple: the layer runs live in the game.`,
     },
     gradient: {
       label: 'Gradient', blend: 'normal',
@@ -933,7 +965,8 @@ vec4 fx(vec2 uv) {
     }
     return out.join('\n');
   }
-  const glslOf = (def, layer) => (def.custom ? String((layer && layer.params && layer.params.code) || def.params.find(p => p.key === 'code').def) : def.glsl);
+  const codeOf = (def, layer) => String((layer && layer.params && layer.params.code) || def.params.find(p => p.key === 'code').def);
+  const glslOf = (def, layer) => (def.custom ? CAM + codeOf(def, layer) : def.glsl);
   const hasWrap = def => def.params.some(p => p.key === 'wrap');
   function fragmentSource(name, layer) {
     const def = TYPES[name];
@@ -956,7 +989,7 @@ void main() {
   const hashStr = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
   // line numbers in compile errors, counted from the first line of the layer's own code
   function codeLines(name, layer, msg) {
-    const src = fragmentSource(name, layer), code = glslOf(TYPES[name], layer), at = src.slice(0, src.indexOf(code)).split('\n').length - 1;
+    const src = fragmentSource(name, layer), code = glslOf(TYPES[name], layer), at = src.slice(0, src.indexOf(code)).split('\n').length - 1 + (TYPES[name].custom ? CAM_LINES - 1 : 0);
     return String(msg).replace(/^\S+ shader: /, '').replace(/ERROR: \d+:(\d+):/g, (m, n) => `line ${n - at}:`).trim();
   }
   const errors = {};

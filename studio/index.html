@@ -909,6 +909,7 @@ function tabEdit(body) {
   for (const p of T.params) (groups[p.group] = groups[p.group] || []).push(p);
   // settings that only apply to some choices (a cycle's sprite vs pattern) show only when they apply
   const applies = sp => !(sp.when && !Object.entries(sp.when).every(([k, vals]) => vals.includes(Math.round(+l.params[k]))))
+    && !(sp.uses && !new RegExp(sp.uses).test(l.params.code || ''))
     && !(sp.ramp && +sp.key.slice(1) >= Math.round(+l.params.count || 0));
   for (const [g, specs0] of Object.entries(groups)) {
     const specs = specs0.filter(applies);
@@ -1106,16 +1107,19 @@ function askOptions(a) {
   const base = a.base ? FX.normalizeEffect(a.base) : S.cur;
   return { base, opts: (a.options || []).map(o => { const x = o.ops ? applyAskOption(base, o.ops) : null; return { key: o.key, label: o.label, ops: o.ops, effect: x ? x.effect : FX.applyPatch(base, o.patch || {}) }; }) };
 }
-function openAsk(a, live) {
+function openAsk(a, live, job) {
   const { base, opts } = live || askOptions(a), cannot = a.cannot || '';
   openCompare({
     title: 'Your ask: ' + String(a.text).slice(0, 80),
-    question: (a.reply ? String(a.reply).replace(/^([^:]{1,40}): /, '$1 understood: ') : '') + (cannot ? ` These are approximations; the full version needs: ${cannot}` : ''),
+    question: a.note || (a.reply ? String(a.reply).replace(/^([^:]{1,40}): /, '$1 understood: ') : '') + (cannot ? ` These are approximations; the full version needs: ${cannot}` : ''),
     picked: a.picked || undefined, handoff: comment => buildIt(a, comment),
     options: [{ key: 'A', label: a.picked ? 'Starting point' : 'Current', effect: base }].concat(opts.map(o => ({ key: o.key, label: o.label, effect: o.effect, detail: changeLines(base, o.effect).join(' · ') }))),
     onPick: (cell, comment) => {
       const ch = cell && opts.find(o => o.key === cell.key);
-      updateAsk(a.id, { picked: cell ? cell.key : null, pickedLabel: ch ? ch.label : (cell ? 'Current' : 'none fit'), patch: ch ? ch.ops.patch : null, ops: ch ? ch.ops : null, comment: comment || '', status: 'addressed' });
+      // looking at drafts while the ask runs: only a real pick ends it; "none fit" leaves it working
+      if (job && !ch) return;
+      if (job) { job.superseded = true; job.ctl.abort(); S.jobs.delete(job.id); renderJobs(true); }
+      updateAsk(a.id, Object.assign({ picked: cell ? cell.key : null, pickedLabel: ch ? ch.label : (cell ? 'Current' : 'none fit'), patch: ch ? ch.ops.patch : null, ops: ch ? ch.ops : null, comment: comment || '', status: 'addressed' }, job ? { options: a.options, agent: who(job) } : {}));
     },
   });
 }
@@ -1648,11 +1652,13 @@ function askPrompt(ask, cx, kind) {
     groupPrompt(cx.eid),
     cx.sees || '',
     e.layers.length ? '' : 'The effect is empty: build it from scratch with added layers.',
-    kind === 'build' ? 'This is the careful pass on this request' + (tried ? ' (a quick try gave ' + tried + ', which the artist did not take)' : '') + '. Take as many steps as you need: preview every option, look at it, and fix what is wrong before answering. Give one to three options; one excellent option beats three weak ones.'
+    kind === 'build' ? 'This is the careful pass on this request' + (tried ? ' (a quick try gave ' + tried + ', which the artist did not take)' : '') + '. Take the steps you need, but show a first draft early and a fresh one every few steps: preview every option, look at it, and fix what is wrong before the final answer. Give one to three options; one excellent option beats three weak ones.'
       : 'Give three different ways to do it, from conservative to bold.',
     'You may change parameters, add layers of any type above (e.g. sparks with negative gravity for rising particles), remove layers, and reorder them (e.g. move a layer to the bottom to make it a background). Layers can be confined to an area and gpu layers wrapped around a circle. When no layer type draws the shape or motion asked for, write a custom shader layer (type "shader", rules above): that is how new looks get made here, so do it rather than settle for a weak approximation; name its sliders in params.names.',
-    'Only if even a custom shader cannot deliver it (it would need to distort the layers below it, a 3D model, or sound), also fill "cannot" with one sentence naming the missing capability so a developer can build it; still give your best approximations as options.',
-    cx.tools ? 'You have tools. preview_option applies an option exactly as the page will, renders it, and tells you what changed, what was ignored and why, shader compile errors, brightness maps of four frames, and any seams. Call it for each of your options (in one round), check the result does what the artist asked, fix what is wrong (preview again if needed), then answer. Never answer with an option you have not previewed. look_closer returns the exact pixels of a small area of one frame and which layer draws each: use it to check a seam, a note or a detail.' +
+    'Decide first, before any preview: can this be done with the layer types above or a custom shader? Anything 3D or seen from an angle (rotate, tilt, isometric, top-down) is a custom shader using its camera (see its rules): the view is a different projection of the thing, never a squash of a flat picture. If the current layers draw the thing flat with no camera, rebuild it with the camera, or say it cannot be done as a small change. When it cannot be done, or the ask is ambiguous in a way that changes the result (isometric or top-down; one object or the whole scene), answer at once without previewing anything: "options": [] and either "cannot" (one sentence naming the missing capability) or "question": {"text": "one short question", "choices": ["2 to 4 short answers"]}. Ask only when you cannot reasonably choose, and only once.',
+    cx.asked ? 'You already asked the artist: ' + cx.asked + ' Do not ask again; give options.' : '',
+    'Only if even a custom shader cannot deliver it (it would need to distort the layers below it, a model loaded from a file, or sound), also fill "cannot" with one sentence naming the missing capability so a developer can build it; still give your best approximations as options.',
+    cx.tools ? 'You have tools. preview_option applies an option exactly as the page will, renders it, and tells you what changed, what was ignored and why, shader compile errors, brightness maps of four frames, and any seams. Call it for each of your options (in one round), check the result does what the artist asked, fix what is wrong (preview again if needed), then answer. Never answer with an option you have not previewed. Every preview that works is shown to the artist at once as a draft, so work in drafts: preview a simple first option within your first two tool calls instead of thinking at length first, then improve it; after about five calls answer with the best you have rather than starting over. look_closer returns the exact pixels of a small area of one frame and which layer draws each: use it to check a seam, a note or a detail.' +
       (cx.see ? ' see_option renders an option and returns the image itself: look at each option with it before answering.' : '') : '',
     'Reply with only JSON: {"understood": "one sentence restating the ask in concrete terms", "cannot": "" , "options": [{"label": "under 60 characters", "patch": {"layerId.param": value, "palette.slot": "#rrggbb"}, "add": [{"type": "sparks", "id": "bubbles", "label": "Bubbles", "params": {"count": 30}, "position": "top" | "bottom", "below": "layerId", "above": "layerId"}, {"type": "shader", "id": "ring", "params": {"code": "vec4 fx(vec2 uv) { ... }", "names": "Radius,Width", "a": 0.4}}], "remove": ["layerId"], "move": [{"id": "layerId", "position": "bottom"}]}, ...]}. Omit add/remove/move when unused.',
   ].filter(Boolean).join('\n\n');
@@ -1690,6 +1696,33 @@ function askContext(base) {
 }
 const who = j => (j.backend === 'builtin' ? builtinLabel() : agentLabel());
 function setJob(job, text, phase) { job.status = text; if (phase) job.phase = phase; renderJobs(); }
+// A preview that works is a draft: the artist can open it while the ask goes on, and if the ask stops or fails the drafts are what they get.
+function addDraft(job, cx, started, option) {
+  const x = inCx(cx, () => applyAskOption(started, option || {}));
+  if (!x) return;
+  const label = String((option && option.label) || 'Draft').slice(0, 80);
+  job.drafts = (job.drafts || []).filter(d => d.label !== label).concat([{ label, effect: x.effect, ops: x.ops }]).slice(-4);
+  setJob(job, `${who(job)} is trying its ideas… (${job.drafts.length} draft${job.drafts.length > 1 ? 's' : ''} ready to look at)`, 'thinking');
+}
+const draftOpts = job => (job.drafts || []).map((d, i) => Object.assign({}, d, { key: 'BCDE'[i] }));
+function openDrafts(job) {
+  const opts = draftOpts(job);
+  openAsk({ id: job.id, text: job.text, base: job.cx.cur, note: `${who(job)} is still working. These are its drafts so far; taking one stops it.`, options: opts.map(o => ({ key: o.key, label: o.label, ops: o.ops })) },
+    { base: FX.normalizeEffect(job.cx.cur), opts }, job);
+}
+// The ask did not finish (stopped, ran out of room, agent error) but drafts exist: show them as the options.
+async function salvage(job, why) {
+  const started = job.cx.cur, opts = draftOpts(job);
+  const doc = { id: job.id, text: job.text, base: started, reply: '', cannot: '', note: `Unfinished: ${why}. These are the drafts ${who(job)} had ready.`, options: opts.map(o => ({ key: o.key, label: o.label, ops: o.ops })) };
+  await updateAsk(job.id, { status: 'open', agent: who(job), note: doc.note, options: doc.options }, job.items);
+  deliver(job, doc, { base: FX.normalizeEffect(started), opts });
+}
+function deliver(job, doc, live) {
+  S.jobs.delete(job.id); renderJobs(true);
+  if (job.eid !== EID) toast(`Options ready for ${job.name}`, { label: 'Open', run: () => openEffect(job.eid) });
+  else if (S.overlay) toast('Options ready: ' + job.text.slice(0, 40), { label: 'Show', run: () => openAsk(doc, live) });
+  else openAsk(doc, live);
+}
 // The Ask box lists this effect's jobs; the header counts the ones working on other effects (the gallery marks them).
 function renderJobs(changed) {
   const box = $('askJobs'); if (!box) return;
@@ -1697,7 +1730,8 @@ function renderJobs(changed) {
   for (const j of S.jobs.values()) {
     if (j.eid !== EID) continue;
     const btns = j.end ? j.end.actions.map(a => h('button', { class: 'btn small ' + (a.cls || 'ghost'), onclick: a.run }, a.label))
-      : [h('button', { class: 'btn small ghost', onclick: () => { if (j.phase !== 'looking') j.cancelled = true; j.ctl.abort(); } }, j.phase === 'looking' ? 'Show now' : 'Stop')];
+      : [(j.drafts || []).length ? h('button', { class: 'btn small primary', onclick: () => openDrafts(j) }, `See ${j.drafts.length} draft${j.drafts.length > 1 ? 's' : ''}`) : null,
+        h('button', { class: 'btn small ghost', onclick: () => { if (j.phase !== 'looking') { j.cancelled = true; j.stopped = true; } j.ctl.abort(); } }, j.phase === 'looking' ? 'Show now' : 'Stop')].filter(Boolean);
     box.append(h('div', { class: 'job' },
       h('div', { class: 'row' }, h('span', { class: 'dot ' + (j.end ? 'warn' : 'ai') }), h('span', { class: 'jt', text: j.text }),
         j.end ? h('button', { class: 'x', 'aria-label': 'Dismiss', onclick: () => { S.jobs.delete(j.id); renderJobs(true); } }, '×') : null),
@@ -1799,14 +1833,24 @@ async function askOnce(job) {
   const tools = [];
   if (lim.tools) {
     let n = 0;
+    // every tool result says how many calls so far and what the artist already sees; every 5th asks for a fresh draft
+    const nudge = () => {
+      job.tc = (job.tc || 0) + 1;
+      const o = { call: job.tc, draftsShownToArtist: (job.drafts || []).length };
+      if (job.tc % 5 === 0) o.reminder = `That was tool call ${job.tc}. Preview your best current option now (improved on the last draft) so the artist sees progress, then keep refining or give your final answer.`;
+      return o;
+    };
     tools.push({ name: 'preview_option',
       description: 'Applies one option (the same JSON shape as an option in your answer) to the current effect and renders it. Returns: changes applied, suggestions ignored and why, custom-shader compile errors, the layer order, and for frames 0, 1/4, 1/2, 3/4: coverage, mean color, and a 32x16 brightness map (" .:-=+*#%@" dark to bright; the frame is square, each character twice as tall as wide). Also lists seams.',
       inputSchema: { type: 'object', properties: { option: { type: 'object', description: 'One option: {label, patch, add, remove, move}' } }, required: ['option'] },
-      execute: async input => { n++; setJob(job, `${who(job)} is trying its ideas… (${n} preview${n > 1 ? 's' : ''})`); await new Promise(r => setTimeout(r, 0)); return inCx(cx, () => previewReport(started, input && input.option)); } },
+      execute: async input => { n++; setJob(job, `${who(job)} is trying its ideas… (${n} preview${n > 1 ? 's' : ''})`); await new Promise(r => setTimeout(r, 0));
+        const rep = inCx(cx, () => previewReport(started, input && input.option));
+        if (rep.changes.length && !(rep.shaderErrors || []).length) addDraft(job, cx, started, input.option);
+        return Object.assign(rep, nudge()); } },
     { name: 'look_closer',
       description: 'Exact pixels of a small area of one frame (up to 16x16): hex colors ("......" where transparent) and a letter per pixel for the layer that draws it, with the letter legend. Coordinates are frame pixels from the top-left; reports give the frame size. Pass "option" to look at an option instead of the current effect.',
       inputSchema: { type: 'object', properties: { frame: { type: 'integer' }, x: { type: 'integer' }, y: { type: 'integer' }, w: { type: 'integer', description: 'width, max 16' }, h: { type: 'integer', description: 'height, max 16' }, option: { type: 'object' } }, required: ['frame', 'x', 'y'] },
-      execute: async input => { setJob(job, `${who(job)} is looking closely at the pixels…`); await new Promise(r => setTimeout(r, 0)); return inCx(cx, () => lookCloser(started, input || {})); } });
+      execute: async input => { setJob(job, `${who(job)} is looking closely at the pixels…`); await new Promise(r => setTimeout(r, 0)); return Object.assign(inCx(cx, () => lookCloser(started, input || {})), nudge()); } });
     if (cx.see) tools.push({ name: 'see_option',
       description: 'Renders one option (same JSON shape as an option in your answer) and returns the image: a row for the effect as it is now, then a row for the option; frames 0, 1/4, 1/2 and 3/4 left to right, over black. Omit option to see the effect as it is now.',
       inputSchema: { type: 'object', properties: { option: { type: 'object' } } },
@@ -1814,7 +1858,7 @@ async function askOnce(job) {
         setJob(job, `${who(job)} is looking at an option…`);
         const o = input && input.option, x = o ? inCx(cx, () => applyAskOption(started, o)) : null;
         const blob = await inCx(cx, () => optionSheet(started, x ? [{ key: 'B', label: String(o.label || 'Option'), effect: x.effect }] : []));
-        return { image: 'attached: rows A (now)' + (x ? ' and B (the option)' : ''), changes: x ? changeLines(started, x.effect) : [], __images: [blob] };
+        return Object.assign({ image: 'attached: rows A (now)' + (x ? ' and B (the option)' : ''), changes: x ? changeLines(started, x.effect) : [], __images: [blob] }, nudge());
       } });
   }
   const images = [];
@@ -1900,7 +1944,7 @@ async function runAsk(again) {
   if (!again || !again.text) $('askText').value = '';
   const started = again && again.base ? again.base : clean(S.cur);
   const id = again && again.id && !S.jobs.has(again.id) ? again.id : newId('a');
-  const cx = askContext(started); cx.prior = again && again.prior;
+  const cx = askContext(started); cx.prior = again && again.prior; cx.asked = (again && again.asked) || '';
   const job = { id, eid: cx.eid, items: cx.items, name: cx.name, text, kind: (again && again.kind) || 'ask', backend, cx, ctl: new AbortController(), calls: 0, status: '', phase: 'thinking' };
   S.jobs.set(id, job); setJob(job, `${who(job)} is starting…`); renderJobs(true);
   // A hidden tab, a sleeping phone and a discarded page all raise the same event, so ask a second question:
@@ -1947,18 +1991,28 @@ async function runAsk(again) {
     }
     const { res, opts } = out;
     const cannot = res && typeof res.cannot === 'string' ? res.cannot.trim().slice(0, 400) : '';
+    // One question instead of options: answering it asks again once with the answer in the ask.
+    const q = res && res.question && typeof res.question === 'object' ? res.question : null, choices = q && Array.isArray(q.choices) ? q.choices.map(c => String(c).slice(0, 60)).filter(Boolean).slice(0, 4) : [];
+    if (!opts.length && q && q.text && choices.length >= 2 && !cx.asked) {
+      const qt = String(q.text).slice(0, 200);
+      await updateAsk(id, { status: 'open', agent: who(job), reply: `${who(job)}: ` + String(res.understood || ''), question: { text: qt, choices }, options: [] }, job.items);
+      end(qt, choices.map(c => ({ label: c, cls: 'primary', run: () => { S.jobs.delete(id); runAsk({ id, text, base: started, backend, kind: job.kind, prior: cx.prior, asked: `"${qt}" The artist answered: ${c}.`, createdAt: again && again.createdAt }); } })));
+      return;
+    }
     const reply = `${who(job)}: ` + String((res && res.understood) || '');
     const doc = { id, text, base: started, reply, cannot, options: opts.map(o => ({ key: o.key, label: o.label, ops: o.ops })) };
     await updateAsk(id, { status: 'open', agent: who(job), reply, cannot, options: doc.options }, job.items);
     if (!opts.length) { end(cannot ? `Needs something new: ${cannot}` : 'No usable change came back.', [{ label: buildLabel(), cls: 'ai', run: () => { S.jobs.delete(id); renderJobs(true); buildIt({ id, text, cannot, base: started }); } }]); return; }
-    S.jobs.delete(id); renderJobs(true);
-    const live = { base: FX.normalizeEffect(started), opts };
-    if (job.eid !== EID) toast(`Options ready for ${job.name}`, { label: 'Open', run: () => openEffect(job.eid) });
-    else if (S.overlay) toast('Options ready: ' + text.slice(0, 40), { label: 'Show', run: () => openAsk(doc, live) });
-    else openAsk(doc, live);
+    deliver(job, doc, { base: FX.normalizeEffect(started), opts });
   } catch (e) {
-    if (e.code === 'cancelled' || job.cancelled) { updateAsk(id, { status: 'cancelled' }, job.items); S.jobs.delete(id); renderJobs(true); return; }
-    updateAsk(id, { status: 'failed', error: e.code || 'error' }, job.items);
+    if (job.superseded) return; // the artist took a draft: that already closed the ask
+    if (e.code === 'cancelled' || job.cancelled) {
+      if (job.stopped && (job.drafts || []).length) { await salvage(job, 'you stopped it'); return; }
+      updateAsk(id, { status: 'cancelled' }, job.items); S.jobs.delete(id); renderJobs(true); return;
+    }
+    // drafts survive any failure: a budget that ran out, an agent error, an unreadable answer
+    if ((job.drafts || []).length && e.code !== 'not_granted' && e.code !== 'agent_missing') { await salvage(job, e.code === 'too_long' ? 'it ran out of room' : e.code === 'agent_error' ? String(e.message).slice(0, 120) : 'it did not finish'); return; }
+    updateAsk(id, { status: 'failed', error: e.code || 'error', message: String(e.message || '').slice(0, 300) }, job.items);
     // invalid_json carries what came back (an empty answer, a cut-off one, prose): show it after the plain hint.
     const msg = (ASK_ERR[e.code] || (e.code === 'agent_error' ? `${who(job)}: ${e.message}` : 'The ask did not finish (' + (e.code || 'error') + ').')) +
       (e.code === 'invalid_json' && e.message ? ' It said: ' + e.message.replace(/^unreadable answer:\s*/, '') : '');
