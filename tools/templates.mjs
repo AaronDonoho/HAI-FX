@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 // Builds studio/templates.json from fx/*/effect.json (+ the sprites they use) and renders every
 // template into ONE review image with metrics and seam checks: build/templates.png.
-//   node tools/templates.mjs [--only water,gears]
+//   node tools/templates.mjs [--only water,gears] [--thumbs]
+// Thumbnails are redrawn only for templates whose effect or sprites changed (so templates.json stays
+// byte-identical, and out of git churn, when nothing did); --only redraws those ids, --thumbs redraws all
+// (after changing the renderer or FX.thumbStrip).
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -23,13 +26,13 @@ for (const id of ids) {
   for (const l of effect.layers || []) for (const v of Object.values(l.params || {})) if (typeof v === 'string' && all[v]) used.add(v);
   templates.push({ id, name: effect.name || id, effect, sources: Object.fromEntries([...used].map(k => [k, typeof all[k] === 'string' ? all[k] : { data: all[k].url, cols: all[k].cols, rows: all[k].rows, frames: all[k].frames }])) });
 }
-// gallery thumbnails (8-frame strips) are rendered here once, so the Studio's gallery opens instantly;
-// templates skipped by --only keep the thumbnail they had
+// gallery thumbnails (8-frame strips) are rendered here once, so the Studio's gallery opens instantly
 const TJ = path.join(ROOT, 'studio', 'templates.json');
-const oldThumbs = Object.fromEntries((fs.existsSync(TJ) ? JSON.parse(fs.readFileSync(TJ, 'utf8')) : []).map(t => [t.id, t.thumb]));
+const old = Object.fromEntries((fs.existsSync(TJ) ? JSON.parse(fs.readFileSync(TJ, 'utf8')) : []).map(t => [t.id, t]));
+const unchanged = t => { const o = old[t.id]; return o && o.thumb && JSON.stringify(o.effect) === JSON.stringify(t.effect) && JSON.stringify(o.sources) === JSON.stringify(t.sources); };
 const E = await openEngine({ pages: 1 });
 for (const t of templates) {
-  if (only.length && !only.includes(t.id)) { t.thumb = oldThumbs[t.id]; continue; }
+  if (only.length ? !only.includes(t.id) : !process.argv.includes('--thumbs') && unchanged(t)) { t.thumb = old[t.id] && old[t.id].thumb; continue; }
   await E.setSources(t.sources);
   t.thumb = await E.call('thumbStrip', t.effect, {});
 }

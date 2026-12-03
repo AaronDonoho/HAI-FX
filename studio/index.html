@@ -256,7 +256,8 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
 .gcard.cur { border-color: var(--accent); }
 .gcard > button.open { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: var(--gap); min-width: 0; border-radius: 4px; position: relative; }
 .gcard > button.open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.gthumb { width: 100%; aspect-ratio: 1; border-radius: 4px; background-color: #14121a; background-repeat: no-repeat; background-size: 800% 100%; image-rendering: pixelated; animation: gstrip 1s steps(8) infinite; }
+.gthumb { width: 100%; aspect-ratio: 1; border-radius: 4px; background-color: #14121a; background-repeat: no-repeat; background-size: 800% 100%; animation: gstrip 1s steps(8) infinite; }
+.gthumb.px { image-rendering: pixelated; }
 .gthumb.wait { animation: none; background-image: none; display: grid; place-items: center; color: var(--faint); font-size: 11px; }
 @keyframes gstrip { to { background-position-x: 114.2857%; } }
 @media (prefers-reduced-motion: reduce) { .gthumb { animation: none; } }
@@ -2312,27 +2313,34 @@ function openEffect(id) {
 // latest draft or version.
 const thumbQ = []; let thumbBusy = false;
 const thumbTried = new Set();
-function queueThumb(id, again) { if (!again && thumbTried.has(id)) return; thumbTried.add(id); if (!thumbQ.includes(id)) thumbQ.push(id); if (!thumbBusy) runThumbs(); }
+function queueThumb(id) { if (thumbTried.has(id)) return; thumbTried.add(id); if (!thumbQ.includes(id)) thumbQ.push(id); if (!thumbBusy) runThumbs(); }
 async function runThumbs() {
   thumbBusy = true;
   while (thumbQ.length) {
     const id = thumbQ.shift();
-    try { await makeEffectThumb(id); } catch (e) {}
+    try { await makeEffectThumb(id); } catch (e) { console.warn('thumbnail of ' + id, e); }
     await new Promise(r => setTimeout(r, 20));
   }
   thumbBusy = false;
 }
+// A thumbnail is current while its key matches: the effect as the Studio opens it, its sprites, and THUMB_V
+// (bump it when FX.thumbStrip changes, so saved thumbnails redraw).
+const THUMB_V = 3;
+const thumbKey = (effect, srcItems) => hashKey(THUMB_V + JSON.stringify(clean(FX.normalizeEffect(effect))) + srcItems.map(i => i.id + i.t).join());
+// An effect that came from a template draws its sprites from the template until it has sprites of its own.
+const tplItems = id => { const t = S.templates.find(x => x.id === id); return t && t.sources ? Object.entries(t.sources).map(([sid, v]) => (typeof v === 'string' ? { sid, data: v, name: sid } : Object.assign({ sid, name: sid }, v))) : []; };
 async function makeEffectThumb(id) {
-  let effect, sources, key;
-  if (id === EID) { if (!S.itemsLoaded) { thumbTried.delete(id); return; } effect = clean(S.cur); sources = S.sources; key = snapOf(); }
+  let effect, srcItems, sources;
+  if (id === EID) { if (!S.itemsLoaded) { thumbTried.delete(id); return; } effect = S.cur; srcItems = S.sourceItems; sources = S.sources; }
   else {
-    const got = await loadEffectOf(id);
-    if (!got.effect || got.shipped) return;
-    effect = got.effect; key = JSON.stringify(effect);
-    sources = await decodeSources(got.items, true);
+    const got = await loadEffectOf(id), had = S.effects.find(e => e.id === id);
+    if (!got.effect || (got.shipped && !(had && had.thumb))) return; // an unedited shipped effect shows the thumbnail it ships with
+    effect = got.effect; srcItems = got.items;
   }
-  const thumb = Object.assign(FX.thumbStrip(effect, { sources }), { key: hashKey(key) });
-  const x = S.effects.find(e => e.id === id);
+  const x = S.effects.find(e => e.id === id), key = thumbKey(effect, srcItems);
+  if (x && x.thumb && x.thumb.key === key) return;
+  if (!sources) sources = await decodeSources(srcItems.length ? srcItems : tplItems(id), true);
+  const thumb = Object.assign(FX.thumbStrip(effect, { sources }), { key });
   if (x) x.thumb = thumb;
   await S.db.doc('effects/' + id).set(Object.assign({ kind: 'index', name: (x && x.name) || effect.name || id, createdAt: (x && x.createdAt) || now(), t: (x && x.t) || now(), thumb }, x && x.group ? { group: x.group } : {}));
   if (S.overlay && S.overlay.kind === 'gallery') S.overlay.refresh();
@@ -2351,7 +2359,7 @@ async function loadEffectOf(id) {
 const hashKey = str => { let h = 2166136261; for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
 function thumbEl(t) {
   if (!t || !t.url) return h('div', { class: 'gthumb wait', text: 'rendering…' });
-  return h('div', { class: 'gthumb', style: `background-image:url(${t.url});background-size:${(t.n || 8) * 100}% 100%;animation-duration:${Math.max(0.4, t.dur || 1)}s`, role: 'img', 'aria-label': 'animated preview' });
+  return h('div', { class: 'gthumb' + (t.pixel ? ' px' : ''), style: `background-image:url(${t.url});background-size:${(t.n || 8) * 100}% 100%;animation-duration:${Math.max(0.4, t.dur || 1)}s`, role: 'img', 'aria-label': 'animated preview' });
 }
 // Every effect, one list: the ones saved in the database (most recently changed first), then the ones that
 // ship with the Studio (templates.json) that haven't been opened and edited yet. Same id = one effect.
@@ -2383,10 +2391,8 @@ function openGallery(o) {
   const curName = () => ((S.cur && S.cur.name) || EID).slice(0, 24);
   let showNew = false, newIn = '', confirmDel = null, moving = null, editing = null, confirmGDel = null, showNewGroup = !!o.newGroup;
   // the open effect's thumbnail follows its edits
-  if (S.db && S.itemsLoaded && S.effects.some(x => x.id === EID)) {
-    const x = S.effects.find(e => e.id === EID);
-    if (!x.thumb || x.thumb.key !== hashKey(snapOf())) queueThumb(EID, true);
-  }
+  thumbTried.clear();
+  if (S.db && S.itemsLoaded && S.effects.some(x => x.id === EID)) queueThumb(EID);
   // New effect: alone, or in a group (it starts with the group's colors and the canvas of one of its effects,
   // and the in-page Ask builds it to the group's direction)
   const desc = h('textarea', { class: 'tin', rows: 2, 'aria-label': 'Describe the new effect', placeholder: 'Describe it: "coin pickup sparkle", "a ring of lightning that pulses twice", "rain on a window"' });
@@ -2415,7 +2421,7 @@ function openGallery(o) {
     } }, 'Create group'), h('button', { class: 'btn ghost', onclick: () => { showNewGroup = false; render(); } }, 'Cancel')));
   const swatches = colors => h('span', { class: 'gsw' }, Object.entries(colors || {}).slice(0, 16).map(([k, v]) => h('span', { title: k + ' ' + v, style: 'background:' + v })));
   const card = x => {
-    if (S.db && x.saved && !x.thumb) queueThumb(x.id);
+    if (S.db && x.saved) queueThumb(x.id);
     const foot = h('div', { class: 'gfoot' });
     if (confirmDel === x.id) {
       foot.append(h('span', { class: 'muted', text: x.saved ? 'Delete with all its versions?' : 'Delete?' }),
@@ -2709,7 +2715,7 @@ async function startEffect() {
   const gen = loadGen;
   const tpl = S.templates.find(t => t.id === EID);
   let starter = tpl ? tpl.effect : null;
-  if (tpl && tpl.sources) { const next = await decodeSources(Object.entries(tpl.sources).map(([sid, v]) => (typeof v === 'string' ? { sid, data: v, name: sid } : Object.assign({ sid, name: sid }, v))), true); if (gen !== loadGen) return; S.sources = next; }
+  if (tpl && tpl.sources) { const next = await decodeSources(tplItems(EID), true); if (gen !== loadGen) return; S.sources = next; }
   if (!starter) starter = { id: EID, name: EID, layers: [{ id: 'flash', type: 'glow' }] };
   S.base = FX.normalizeEffect(starter); S.cur = FX.normalizeEffect(starter); S.baseVersion = 0;
   fillEffects();

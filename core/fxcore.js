@@ -787,18 +787,25 @@
 
   // An n-frame strip (JPEG data URL, one row of square cells) for animated gallery thumbnails.
   // Browser only (uses a canvas). The Studio and tools/templates.mjs share it.
+  // Cells keep the effect's own pixels where they can: Pixel effects are a whole multiple of their size
+  // (hard edges, never resampled), Smooth ones are at most 128 px (averaged down). `pixel` tells the page
+  // to enlarge with hard edges. When this changes, bump THUMB_V in the Studio so saved thumbnails redraw.
   function thumbStrip(effectIn, opts) {
     opts = opts || {};
-    const e = Object.assign(normalizeEffect(effectIn), { __norm: true }), n = opts.n || 8, cell = opts.cell || 72, F = e.canvas.frames;
-    const cv = document.createElement('canvas'); cv.width = cell * n; cv.height = cell;
-    const g = cv.getContext('2d'); g.imageSmoothingEnabled = e.canvas.mode !== 'pixel';
+    const e = Object.assign(normalizeEffect(effectIn), { __norm: true }), n = opts.n || 8, F = e.canvas.frames, pixel = e.canvas.mode === 'pixel';
     const tmp = document.createElement('canvas');
+    let cv, g, cell;
     for (let k = 0; k < n; k++) {
       const r = renderFrame(e, Math.floor((k * F) / n), { sources: opts.sources, bg: opts.bg || '#14121a' });
+      if (!cv) {
+        cell = opts.cell || (pixel ? r.size * Math.max(1, Math.round(128 / r.size)) : Math.min(r.size, 128));
+        cv = document.createElement('canvas'); cv.width = cell * n; cv.height = cell;
+        g = cv.getContext('2d'); g.imageSmoothingEnabled = !pixel; g.imageSmoothingQuality = 'high';
+      }
       tmp.width = tmp.height = r.size; tmp.getContext('2d').putImageData(new ImageData(r.data, r.size, r.size), 0, 0);
       g.drawImage(tmp, k * cell, 0, cell, cell);
     }
-    return { url: cv.toDataURL('image/jpeg', 0.72), n, dur: +(F / e.canvas.fps).toFixed(3) };
+    return { url: cv.toDataURL('image/jpeg', 0.88), n, dur: +(F / e.canvas.fps).toFixed(3), pixel };
   }
 
   function toStraight8(prem) {

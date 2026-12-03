@@ -974,6 +974,7 @@ vec4 fx(vec2 uv) {
     const srcs = def.params.filter(p => p.type === 'source').map(p => SRC(p.key)).join('\n');
     return `#version 300 es
 precision highp float;
+precision highp int; // an int defaults to mediump, which some GPUs (AMD/Mesa) run as 16 bits: the integer hash then returns garbage
 uniform float u_time, u_frame, u_frames, u_phase, u_fps, u_size, u_seed, u_loop, u_tile;
 uniform sampler2D b_below;
 ${uniformDecls(def)}

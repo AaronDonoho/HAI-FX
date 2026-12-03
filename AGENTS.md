@@ -24,7 +24,8 @@ specific: a layer, a parameter, a frame, a pixel, a version. No vague hints, no 
    understood, makes the next version, replies on each note (a `reply` item) and posts Choices where
    unsure. What a round writes is marked `author: 'agent'` with `agent: <name>` (plan `"agent"`, else
    `$HAI_FX_AGENT`, which serve.mjs sets); items from before say `'claude'` and read the same.
-4. When a version is approved: export, verify in both engines, commit.
+4. When a version is approved: export and verify in both engines. The artist's own effects stay in the data
+   folder: nothing of theirs is committed unless they ask for it to become an example (see Repo mirror).
 
 Quick changes don't need a round: the Studio's **Ask** box calls a model from the page (the artist's
 own agent, below, for any model; or the built-in Anthropic API client: `claude-opus-5-5` by default,
@@ -163,9 +164,12 @@ the engines). It catches regressions that single-effect checks miss.
   - `reply` (doc `r0001`…): the agent's round summary `{message, notes: {noteId: text}, resolve: [noteIds]}`.
     Notes are answered and resolved through replies (creation only: no version pins needed).
   (Older per-type collections from the first studio versions are no longer read.)
-- **Repo mirror**: `fx/<id>/effect.json` holds the latest approved version, committed with the
-  version number in the message. It is also the template of that id, so a round only writes it with
-  `"mirror": true` (approved), never for a work-in-progress version.
+- **Repo mirror**: `fx/<id>/effect.json` is a curated **example** that ships with the Studio (and the test
+  corpus of `tools/check.mjs`), not a copy of the artist's work: their effects live in the data folder,
+  which is gitignored, and stay there. A round writes `fx/` (`"mirror": true`) and an agent commits it only
+  when the artist says to make this effect an example, then with the version number in the message. Never
+  mirror or commit an effect on your own because a version was approved. A mirrored effect is also the
+  template of that id, so run `node tools/templates.mjs` and commit `studio/templates.json` with it.
 - **Renderer**: `core/fxcore.js` (CPU layers: glow, ring, sparks/debris, smoke, fire) plus
   `core/fxgpu.js` (GPU layers, WebGL2 GLSL: electric, waveform [audio, sines, ECG, scope,
   elastic/slinky pulse, plucked string], water, clouds, gears, bubbles [rising, wobbling, popping], sprite
@@ -235,12 +239,13 @@ the engines). It catches regressions that single-effect checks miss.
 4. **Run a plan**: `node tools/round.mjs run data - --effect <id> <<'EOF' {plan} EOF`. One plan can
    hold hand-made candidates (patches, added/removed layers) and searches (hundreds of
    variants on worker threads, scored against targets from notes and the reference match),
-   render `build/round/run.png`, verify a candidate in both engines, mirror the new version to
-   `fx/<id>/effect.json`, and write the documents (version, proposal, reply: all creations) straight
+   render `build/round/run.png`, verify a candidate in both engines, write `fx/<id>/effect.json` only if asked
+   (`"mirror": true`, see Repo mirror), and write the documents (version, proposal, reply: all creations) straight
    into a live data folder (it has a `.hai-fx-data` marker; the open Studio shows them at once), else
    to `build/round/writes/` (zip them back in the backup layout for a browser-tier artist).
    Plan format: top of `tools/round.mjs`. Read `run.png`; repeat this step only if the result is wrong.
-5. **Close**: commit and push an approved version (mirrored to `fx/`); the reply item is the answer.
+5. **Close**: the reply item is the answer. Commit code changes you made (renderer, tools, Studio); mirror
+   the effect to `fx/` and commit it only if the artist asked for it to become an example.
 
 Notes become `targets` (e.g. "smoke dies too fast" → `{"layer":"smoke","metric":"fadeFrame",
 "op":">=","value":20}`); a reference becomes `match`. Without references, targets plus a small
@@ -260,7 +265,7 @@ node tools/fx.mjs verify  fx/explosion/effect.json [--mode pixel] [--engines god
 node tools/fx.mjs runtime fx/water/effect.json [--engines godot,defold] [--verify no]   # live shaders + engine check
 node tools/fx.mjs catalog        # every layer type + params, compact
 node tools/check.mjs [--fast]     # self-check: templates + all GPU layers live in Godot and Defold
-node tools/templates.mjs [--only water,gears]   # rebuild studio/templates.json + one review image of all templates
+node tools/templates.mjs [--only water,gears] [--thumbs]   # rebuild studio/templates.json + one review image; thumbnails redraw only for changed templates, --thumbs for all (after changing the renderer or FX.thumbStrip)
 node tools/serve.mjs [--data data] [--port 4790] [--round-agent codex]  # the Studio locally, data as files (Ask + rounds from here)
 node tools/site.mjs [--out build/site]            # the Studio as a static site (data in each browser)
 bash tools/setup.sh        # installs Godot, Defold's bob.jar, Java 25 and libs in a fresh container
@@ -280,6 +285,10 @@ with the preview: `contentError` (mean abs error, 0-255) and `timingSlips`.
 - Live shaders match the preview in both engines (mean error < 1/255) for every GPU layer type.
   Rules that made that true; keep them for new layer types:
   - Hash with integers (`h21` in fxgpu LIB). Float hashes like fract(sin(..)) drift between compilers.
+  - Declare `precision highp int;` beside `precision highp float;` (fxgpu fragment source, Defold `.fp`). An `int` defaults to
+    mediump, which AMD/Mesa runs as 16 bits: shifts by 16+ and `float(uint)` break, `h21` returns garbage and every noise layer
+    (water, clouds, custom shaders) renders flat. SwiftShader never shows it, so headless checks pass: test on a real GPU
+    (`--use-gl=angle --use-angle=gl` in Chromium) when a layer looks wrong only in the artist's browser.
   - Wrap noise cells with `wrapc`, never `mod`: mod at exact multiples differs between drivers.
   - Float literals in vector constructors (`vec2(1.0, 0.0)`) and `mat2(vec2, vec2)`: Godot is strict.
   - Read the layers below only through `texture(b_below, …)` inside `fx()` or a macro used there.

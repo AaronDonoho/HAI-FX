@@ -157,7 +157,7 @@ function startRound(effect, text) {
     'Follow AGENTS.md in this repository ("A round in ~5 tool calls").',
     `The Studio's data folder is ${DATA} (local mode): read it with \`node tools/round.mjs inspect ${dataArg()} --effect ${effect}\`;`,
     'round.mjs run writes the new version, Choices and reply straight into that folder, and the open Studio shows them.',
-    'Do the whole round without asking: read, inspect, look, run a plan, check run.png. Commit only an approved version mirrored to fx/.',
+    'Do the whole round without asking: read, inspect, look, run a plan, check run.png. Do not mirror the effect to fx/ or commit it unless the artist asked for it to become an example.',
     '', 'The artist\'s message:', String(text || '').slice(0, 4000),
   ].join('\n');
   const dir = path.join(DATA, 'rounds');

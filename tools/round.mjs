@@ -32,7 +32,7 @@
 //   "verify": "B",                                          // render in real Godot + Defold
 //   "agent": "codex",                                       // who you are: shown on what you write (default: $HAI_FX_AGENT, else "Agent")
 //   "write": {
-//     "version":  {"from":"B","message":"…","mirror":false}, // new version; "mirror": true (approved) also writes fx/<id>/effect.json
+//     "version":  {"from":"B","message":"…","mirror":false}, // new version; "mirror": true also writes fx/<id>/effect.json, only when the artist asked to make it an example
 //     "proposal": {"title":"…","question":"…","options":["A","B","D"]},
 //     "reply":    {"message":"round summary","notes":{"<noteId>":"reply"},"resolve":["<noteId>"]}
 //   }
@@ -405,7 +405,7 @@ async function run(st, refs, plan) {
     const c = built[W.version.from]; if (!c) throw new Error('write.version.from unknown');
     const n = st.current.version + 1;
     put('v' + String(n).padStart(4, '0'), { kind: 'version', version: n, effect: clean(c.effect), savedBy: 'agent', ...by, message: W.version.message || '', savedAt: now, t: now, changes: FX.diff(st.current.effect, c.effect).slice(0, 200) });
-    // fx/<id>/effect.json doubles as the template of that id: mirror only an approved version ("mirror": true)
+    // fx/<id>/effect.json is a curated example (and the template of that id): mirror only when the artist asked for it
     if (W.version.mirror === true) fs.writeFileSync(path.join(ROOT, 'fx', st.eid, 'effect.json'), JSON.stringify(Object.assign({ name: c.effect.name || st.eid }, clean(c.effect)), null, 2) + '\n');
   }
   if (W.proposal) {
