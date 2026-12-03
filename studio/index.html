@@ -264,6 +264,10 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
 .gname { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gfoot { display: flex; gap: var(--gap); align-items: center; min-height: 24px; flex-wrap: wrap; }
 .gfoot .muted { font-size: 11px; flex: 1 1 auto; }
+.gtop { display: flex; align-items: center; gap: var(--gap); min-width: 0; }
+.gtop .gname { all: unset; cursor: pointer; flex: 1 1 auto; min-width: 0; font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px; }
+.gtop .gname:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ibtn.danger:hover { color: var(--bad); }
 .gcard.newcard > button.open .gthumb { aspect-ratio: auto; height: 44px; animation: none; display: grid; place-items: center; font-size: 26px; color: var(--accent); border: 1px dashed var(--line-2); background: transparent; }
 .gnew { display: grid; gap: 8px; max-width: 80ch; margin: 0 0 18px; padding: calc(10px + var(--padY)) 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .ggroup { margin: var(--gap) 0 18px; padding-top: calc(10px + var(--padY)); border-top: 1px solid var(--line); }
@@ -605,6 +609,7 @@ const ICON = {
   next: '<path d="M3.5 3v10M6 3l7 5-7 5z" fill="currentColor"/>',
   eye: '<path d="M1 8s2.4-4.5 7-4.5S15 8 15 8s-2.4 4.5-7 4.5S1 8 1 8z"/><circle cx="8" cy="8" r="2" fill="currentColor"/>',
   eyeOff: '<path d="M1 8s2.4-4.5 7-4.5S15 8 15 8s-2.4 4.5-7 4.5S1 8 1 8z"/><path d="M2.5 13.5l11-11"/>',
+  x: '<path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/>',
   spot: '<g transform="rotate(45 8 8)"><rect x="1.5" y="4.5" width="3" height="7" rx="1" fill="currentColor" fill-opacity=".25"/><path d="M5.8 5v6" stroke-width="2"/><path d="M3 11.5v1.8"/><path d="M8 8h8M8 4.8l4.3-2.6M8 11.2l4.3 2.6"/></g>', // a floodlight (wide lamp head on a stem) aimed down-right, long rays fanning out; ponytail: the head is shallower so the rays fit the 16px box, shrink it more for longer rays
 };
 const ico = n => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${ICON[n]}</svg>`; return t.content.firstChild; };
@@ -2424,23 +2429,24 @@ function openGallery(o) {
     if (S.db && x.saved) queueThumb(x.id);
     const foot = h('div', { class: 'gfoot' });
     if (confirmDel === x.id) {
-      foot.append(h('span', { class: 'muted', text: x.saved ? 'Delete with all its versions?' : 'Delete?' }),
+      foot.append(h('span', { class: 'muted', text: 'Really delete?' }),
         h('button', { class: 'btn small danger', onclick: async e => { e.target.disabled = true; if (await deleteEffect(x.id)) { confirmDel = null; render(); } } }, 'Delete'),
-        h('button', { class: 'btn small ghost', onclick: () => { confirmDel = null; render(); } }, 'Keep'));
+        h('button', { class: 'btn small', onclick: () => { confirmDel = null; render(); } }, 'Keep'));
     } else if (moving === x.id) {
       foot.append(h('select', { class: 'tin', 'aria-label': 'Group for ' + x.name, onchange: async e => {
         const v = e.target.value; moving = null;
         if (v === '+') { showNewGroup = true; render(); gName.focus(); return; }
         await setGroup(x.id, v); render();
       } }, h('option', { value: '', text: 'No group', selected: !x.group }), S.groups.map(g => h('option', { value: g.id, text: g.name, selected: x.group === g.id })), h('option', { value: '+', text: 'New group…' })),
-        h('button', { class: 'btn small ghost', onclick: () => { moving = null; render(); } }, 'Done'));
+        h('button', { class: 'btn small', onclick: () => { moving = null; render(); } }, 'Done'));
     } else {
-      foot.append(h('button', { class: 'btn small ghost', disabled: !S.db, title: 'A new effect starting from this one as it is now', onclick: e => { e.target.disabled = true; copyEffect(x); } }, 'Copy'),
-        h('button', { class: 'btn small ghost', disabled: !S.db || !S.groupsLoaded, title: 'Put it in a group', onclick: () => { moving = x.id; render(); } }, 'Group'),
-        h('button', { class: 'btn small ghost danger', disabled: !S.db, 'aria-label': 'Delete ' + x.name, onclick: () => { confirmDel = x.id; render(); } }, 'Delete'));
+      foot.append(h('button', { class: 'btn small', disabled: !S.db, title: 'A new effect starting from this one as it is now', onclick: e => { e.target.disabled = true; copyEffect(x); } }, 'Copy'),
+        h('button', { class: 'btn small', disabled: !S.db || !S.groupsLoaded, title: 'Put it in a group', onclick: () => { moving = x.id; render(); } }, 'Group'));
     }
     return h('div', { class: 'gcard' + (x.id === EID ? ' cur' : '') },
-      h('button', { class: 'open', title: 'Open ' + x.name, onclick: () => openEffect(x.id) }, thumbEl(x.thumb), h('div', { class: 'gname', text: x.name }), busyOn(x.id) ? h('span', { class: 'gbusy', text: 'working…' }) : null), foot);
+      h('div', { class: 'gtop' }, h('button', { class: 'gname', title: 'Open ' + x.name, onclick: () => openEffect(x.id), text: x.name }),
+        h('button', { class: 'ibtn danger', disabled: !S.db, 'aria-label': 'Delete ' + x.name, title: 'Delete', onclick: () => { confirmDel = x.id; render(); } }, ico('x'))),
+      h('button', { class: 'open', 'aria-label': 'Open ' + x.name, onclick: () => openEffect(x.id) }, thumbEl(x.thumb), busyOn(x.id) ? h('span', { class: 'gbusy', text: 'working…' }) : null), foot);
   };
   const editPanel = g => {
     const cols = h('div', { class: 'gcols' });
@@ -2455,8 +2461,8 @@ function openGallery(o) {
         HASH[0] && S.cur ? h('button', { class: 'btn small', onclick: () => groupDoc(g, { colors: Object.assign({}, S.cur.palette) }) }, 'Take the colors of ' + curName()) : null,
         h('div', { class: 'spacer' }),
         confirmGDel === g.id
-          ? [h('span', { class: 'muted', text: 'Delete the group? Its effects stay.' }), h('button', { class: 'btn small danger', onclick: async () => { confirmGDel = editing = null; await deleteGroup(g); render(); } }, 'Delete group'), h('button', { class: 'btn small ghost', onclick: () => { confirmGDel = null; render(); } }, 'Keep')]
-          : h('button', { class: 'btn small ghost danger', onclick: () => { confirmGDel = g.id; render(); } }, 'Delete group')));
+          ? [h('span', { class: 'muted', text: 'Delete the group? Its effects stay.' }), h('button', { class: 'btn small danger', onclick: async () => { confirmGDel = editing = null; await deleteGroup(g); render(); } }, 'Delete group'), h('button', { class: 'btn small', onclick: () => { confirmGDel = null; render(); } }, 'Keep')]
+          : h('button', { class: 'btn small danger', onclick: () => { confirmGDel = g.id; render(); } }, 'Delete group')));
   };
   const render = () => {
     const y = body.scrollTop; body.textContent = '';
@@ -2475,7 +2481,7 @@ function openGallery(o) {
       const sec = h('section', { class: 'ggroup', 'aria-label': g.name },
         h('div', { class: 'ghead' }, h('h4', { text: g.name }), swatches(g.colors),
           h('button', { class: 'btn small', 'aria-expanded': String(showNew && newIn === g.id), onclick: () => toggleNew(g.id) }, 'New effect'),
-          h('button', { class: 'btn small ghost', 'aria-expanded': String(editing === g.id), onclick: () => { editing = editing === g.id ? null : g.id; confirmGDel = null; render(); } }, editing === g.id ? 'Done' : 'Edit')),
+          h('button', { class: 'btn small', 'aria-expanded': String(editing === g.id), onclick: () => { editing = editing === g.id ? null : g.id; confirmGDel = null; render(); } }, editing === g.id ? 'Done' : 'Edit')),
         g.direction && editing !== g.id ? h('p', { class: 'gdir', text: g.direction }) : null,
         editing === g.id ? editPanel(g) : null,
         showNew && newIn === g.id ? newPanel : null);
@@ -2486,7 +2492,7 @@ function openGallery(o) {
     const rest = list.filter(x => !x.group || !S.groups.some(g => g.id === x.group));
     if (S.groups.length) body.append(h('h4', { class: 'gother', text: 'Not in a group' }));
     body.append(h('div', { class: 'grid' }, rest.map(card)));
-    if (hidden.length) body.append(h('button', { class: 'btn small ghost', onclick: async e => { e.target.disabled = true; for (const x of hidden) await S.db.doc('effects/' + x.id).delete().catch(() => {}); } },
+    if (hidden.length) body.append(h('button', { class: 'btn small', onclick: async e => { e.target.disabled = true; for (const x of hidden) await S.db.doc('effects/' + x.id).delete().catch(() => {}); } },
       `Bring back ${hidden.length} deleted effect${hidden.length > 1 ? 's' : ''} that came with the Studio`));
     body.scrollTop = y;
   };
