@@ -14,6 +14,7 @@
         "names": "",
         "colorA": "stone",
         "colorC": "stoneDark",
+        "camera": 1,
         "camYaw": 45,
         "camPitch": 35.264,
         "camSpin": 1,

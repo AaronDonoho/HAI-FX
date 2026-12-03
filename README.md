@@ -39,7 +39,7 @@ In the Studio, you can do these tasks:
 - Play the effect, or move one frame at a time. Change the speed and the background.
 - Click **Reroll** to keep all settings but change the random values. Then particles, smoke and
   noise go to different positions.
-- In the **Effect** panel, set the size, the number of frames, the frame rate, **Plays** (once or
+- In the **Setup** panel, set the size, the number of frames, the frame rate, **Plays** (once or
   in a loop) and **Tiles seamlessly**.
 - Set the **Style**: **Smooth** (high resolution) or **Pixel** (pixel art, with the colors limited
   to the palette of the effect).
@@ -47,9 +47,9 @@ In the Studio, you can do these tasks:
   automatically, approximately 0.6 seconds after you make it.
 - Click **Save version** to make a new version (v1, v2 and so on). You do not write a name or a message.
 - In **History**, see each version, its changes and four of its frames. Click **Go back to this** to
-  use an old version again, or **Compare with now** to see it next to your current effect.
+  use an old version again, or **Compare with current** to see it next to your current effect.
 
-![Compare with now: version 1 of the explosion in Smooth style (left) and the current effect in Pixel style (right). The two play at the same frame.](docs/images/compare.png)
+![Compare with current: version 1 of the explosion in Smooth style (left) and the current effect in Pixel style (right). The two play at the same frame.](docs/images/compare.png)
 
 ### 1.2 Notes, Ask, rounds and Choices
 
@@ -107,7 +107,7 @@ command: `node tools/fx.mjs catalog`.
 
 ### 1.5 Export to game engines
 
-In the Studio, open the **Effect** panel and click **Download for Godot, Defold + other engines**.
+In the Studio, click **Download for Godot, Defold + other engines** (in the bar under the preview).
 You receive a zip file with three folders:
 
 - `godot/`: a scene for Godot 4. GPU layers are live shaders (`.gdshader` on a Sprite2D). The other

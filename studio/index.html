@@ -23,7 +23,7 @@
   --f-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
   --f-mark: "Chakra Petch", "IBM Plex Sans", system-ui, sans-serif;
-  --r: 6px; --headH: 49px;
+  --r: 6px; --gap: 0.5rem; /* the least space between neighbors and inside controls */ --padY: 0.2rem; /* extra room between a container's top/bottom border and what is inside it */ --headH: 49px; --ctl: 28px; /* the one height of every button, select, text and number box */
   color-scheme: dark;
 }
 html, body { height: 100%; }
@@ -44,14 +44,14 @@ button:disabled { cursor: default; }
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-block: 8px; }
 .mark { font: 600 16px/1 var(--f-mark); letter-spacing: 0.06em; color: var(--accent); }
 .mark span { color: var(--text); }
-.fxname { font-weight: 600; font-size: 14px; background: transparent; border: 1px solid transparent; border-radius: var(--r); padding: 2px 6px; max-width: 46vw; display: inline-flex; gap: 6px; align-items: center; min-width: 0; }
+.fxname { font-weight: 600; font-size: 14px; background: transparent; border: 1px solid transparent; border-radius: var(--r); padding: 2px var(--gap); max-width: 46vw; display: inline-flex; gap: var(--gap); align-items: center; min-width: 0; }
 .fxname span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fxname .gi { color: var(--muted); font-size: 15px; }
 .fxname:hover, .fxname:focus { border-color: var(--line-2); background: var(--panel-2); }
-.srcs { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; padding: 10px 12px; }
-.src { border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; font-size: 11px; color: var(--muted); }
+.srcs { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; padding: calc(10px + var(--padY)) 12px; }
+.src { border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); display: flex; flex-direction: column; align-items: center; gap: var(--gap); padding: calc(var(--gap) + var(--padY)) var(--gap); font-size: 11px; color: var(--muted); }
 .src img { width: 64px; height: 64px; object-fit: contain; image-rendering: pixelated; background: repeating-conic-gradient(#24222c 0 25%, #1b1a22 0 50%) 0 0 / 12px 12px; }
-.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; white-space: nowrap; }
+.pill { display: inline-flex; align-items: center; gap: var(--gap); padding: 3px var(--gap); border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; white-space: nowrap; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: none; }
 .dot.ok { background: var(--good); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); } .dot.ai { background: var(--ai); }
 .spacer { flex: 1; }
@@ -65,28 +65,37 @@ button:disabled { cursor: default; }
 .btn.small { padding: 2px 8px; font-size: 12px; }
 .btn.danger { color: var(--bad); }
 .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-.drawer { padding-block: 12px; border-bottom: 1px solid var(--line); background: var(--panel-2); display: flex; flex-direction: column; gap: 8px; }
+.drawer { padding-block: calc(12px + var(--padY)); border-bottom: 1px solid var(--line); background: var(--panel-2); display: flex; flex-direction: column; gap: 8px; }
 .drawer.ai { background: #1f1a2b; }
 .drawer p { margin: 0; max-width: 72ch; }
-.banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-block: 8px; background: #172522; border-bottom: 1px solid var(--line); }
+.banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-block: calc(8px + var(--padY)); background: #172522; border-bottom: 1px solid var(--line); }
 .banner.ai { background: #221b31; }
-.tin { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 4px 7px; min-width: 0; width: 100%; }
+.tin { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 4px var(--gap); min-width: 0; width: 100%; }
 .tin:focus { border-color: var(--accent); outline: none; }
 textarea.tin { resize: vertical; min-height: 56px; }
-select.tin { padding: 3px 4px; }
-.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+select.tin { padding: 3px var(--gap); }
+.row { display: flex; flex-wrap: wrap; gap: var(--gap); align-items: center; }
 
 /* ---------- workbench */
-.work { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; min-height: 0; }
-.viewer { min-width: 0; display: flex; flex-direction: column; background: var(--bg); border-right: 1px solid var(--line); }
-.panel { min-width: 0; background: var(--panel); }
+.work { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto clamp(340px, var(--panelW, 400px), calc(100vw - 380px)); min-height: 0; }
+.viewer { min-width: 0; display: flex; flex-direction: column; background: var(--bg); }
+/* the divider: a 4px border with a grab handle; the hit area reaches past it so it is easy to catch */
+.split { position: relative; z-index: 3; width: 4px; background: var(--line-2); cursor: col-resize; touch-action: none; }
+.split::before { content: ""; position: absolute; inset: 0 -6px; }
+.split::after { content: ""; position: absolute; left: 50%; top: 50%; width: 10px; height: 44px; transform: translate(-50%, -50%); box-sizing: border-box; border: 1px solid var(--line-2); border-radius: 999px;
+  background: radial-gradient(circle, var(--muted) 1px, transparent 1.5px) 50% 50% / 4px 6px repeat-y, var(--panel-2); }
+.split:hover, .split.drag, .split:focus-visible { background: var(--accent); outline: none; }
+.split:hover::after, .split.drag::after, .split:focus-visible::after { border-color: var(--accent); }
+.panel { min-width: 0; background: var(--panel); padding-bottom: 2rem; } /* the last section clears the window's bottom edge, as the view bar does */
 @media (min-width: 900px) {
   .app { height: 100%; }
   .work { height: 0; }
   .viewer, .panel { overflow: auto; }
+  .viewer .viewbar { padding-bottom: 2rem; } /* side by side: the last row clears the window's bottom edge */
 }
 @media (max-width: 899px) {
   .work { grid-template-columns: minmax(0, 1fr); }
+  .split { display: none; }
   .viewer { position: sticky; top: calc(env(safe-area-inset-top, 0px) + var(--headH)); z-index: 6; border-right: 0; border-bottom: 1px solid var(--line-2); box-shadow: 0 6px 18px rgba(0,0,0,0.45); }
   .stagebox { height: min(40vh, 100vw); flex: none !important; }
 }
@@ -96,26 +105,30 @@ select.tin { padding: 3px 4px; }
 .stage canvas.smooth, .cell canvas.smooth { image-rendering: auto; }
 .refside { margin: 0; position: relative; flex: none; display: flex; align-items: center; justify-content: center; background: #000; box-shadow: 0 0 0 1px var(--line); overflow: hidden; }
 .refside img { max-width: 100%; max-height: 100%; display: block; object-fit: contain; }
-.refside .lbl, .bgchip { position: absolute; left: 6px; top: 6px; line-height: 1.3; font-size: 11px; background: rgba(17,16,21,0.82); border: 1px solid var(--line-2); border-radius: 999px; padding: 2px 4px 2px 8px; display: flex; gap: 4px; align-items: center; max-width: calc(100% - 12px); }
+.refside .lbl, .bgchip { position: absolute; left: 6px; top: 6px; line-height: 1.3; font-size: 11px; background: rgba(17,16,21,0.82); border: 1px solid var(--line-2); border-radius: 999px; padding: 2px 4px 2px 8px; display: flex; gap: var(--gap); align-items: center; max-width: calc(100% - 12px); }
 .refside .lbl span, .bgchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.x { border: 0; background: transparent; color: var(--muted); padding: 0 4px; font-size: 13px; line-height: 1; }
+.x { border: 0; background: transparent; color: var(--muted); padding: 0 var(--gap); font-size: 13px; line-height: 1; }
 .x:hover { color: var(--text); }
 .pin { position: absolute; transform: translate(-50%, -50%); width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; background: rgba(17, 16, 21, 0.75);
   color: #fff; font: 600 11px/18px var(--f-mono); text-align: center; padding: 0; box-shadow: 0 0 0 1px rgba(0,0,0,0.6); }
 .pin.ai { border-color: var(--ai); }
 .pin.done { opacity: 0.45; }
 .pin.hot { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
-.composer { position: absolute; z-index: 9; width: min(320px, calc(100vw - 48px)); background: var(--panel); border: 1px solid var(--line-2); border-radius: 8px; padding: 12px; line-height: 1.45;
+.composer { position: absolute; z-index: 9; width: min(320px, calc(100vw - 48px)); background: var(--panel); border: 1px solid var(--line-2); border-radius: 8px; padding: calc(12px + var(--padY)) 12px; line-height: 1.45;
   box-shadow: 0 12px 40px rgba(0,0,0,0.55); display: flex; flex-direction: column; gap: 8px; }
 .composer.sheet { position: fixed; left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(12px + var(--kb, 0px) + env(safe-area-inset-bottom, 0px)); width: auto; z-index: 25; max-height: calc(100% - var(--kb, 0px) - 24px); overflow: auto; }
-.hits, .chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.chip { border: 1px solid var(--line-2); background: var(--panel-2); border-radius: 999px; padding: 2px 9px; font-size: 12px; color: var(--muted); }
+.hits, .chips { display: flex; flex-wrap: wrap; gap: var(--gap); }
+.chip { border: 1px solid var(--line-2); background: var(--panel-2); border-radius: 999px; padding: 2px var(--gap); font-size: 12px; color: var(--muted); }
 .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 
-.transport, .viewbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 12px; background: var(--panel); border-top: 1px solid var(--line); }
+.transport, .viewbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap) 10px; padding: calc(var(--gap) + var(--padY)) 12px; background: var(--panel); border-top: 1px solid var(--line); }
 .scrubwrap { position: relative; flex: 1 1 140px; min-width: 100px; display: flex; align-items: center; }
-.scrubwrap input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
-.ticks { position: absolute; left: 7px; right: 7px; bottom: -5px; height: 6px; pointer-events: none; }
+.scrubwrap input[type="range"] { width: 100%; height: 18px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; }
+.scrubwrap input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--line-2); }
+.scrubwrap input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line-2); }
+.scrubwrap input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border: 0; border-radius: 50%; background: var(--accent); }
+.scrubwrap input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: var(--accent); }
+.ticks { position: absolute; left: 6px; right: 6px; bottom: -5px; height: 6px; pointer-events: none; }
 .ticks i { position: absolute; top: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); transform: translateX(-50%); }
 .ticks i.done { background: var(--good); }
 .pin.near { opacity: 0.45; transform: translate(-50%, -50%) scale(0.8); }
@@ -124,135 +137,155 @@ select.tin { padding: 3px 4px; }
 @media (max-width: 899px) { .typing .viewer { position: static !important; box-shadow: none; } }
 .tread { color: var(--muted); white-space: nowrap; }
 .tread b { color: var(--text); font-weight: 500; }
-.viewbar select, .transport select { background: var(--panel-2); border: 1px solid var(--line-2); border-radius: var(--r); padding: 3px 5px; max-width: 160px; }
-.viewbar label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+.viewbar select, .transport select { background: var(--panel-2); border: 1px solid var(--line-2); border-radius: var(--r); padding: 3px var(--gap); max-width: 160px; }
+.viewbar label { display: flex; gap: var(--gap); align-items: center; color: var(--muted); }
 .seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: var(--r); overflow: hidden; }
-.seg button { background: transparent; border: 0; padding: 3px 9px; color: var(--muted); }
+.seg button { background: transparent; border: 0; padding: 3px var(--gap); color: var(--muted); }
 .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.seg.speed button + button { border-left: 1px solid var(--line-2); }
 .ibtn { width: 28px; height: 26px; border: 0; background: transparent; color: var(--muted); border-radius: 4px; display: grid; place-items: center; font-size: 12px; font-family: var(--f-mono); flex: none; }
 .ibtn:hover { color: var(--text); background: var(--panel-2); }
 .ibtn[aria-pressed="true"] { color: var(--accent); }
-.summary { margin-left: auto; display: flex; gap: 8px; align-items: center; background: none; border: 1px solid transparent; border-radius: var(--r); padding: 2px 6px; color: var(--muted); font-size: 12px; }
+.summary { margin-left: auto; display: flex; gap: 8px; align-items: center; background: none; border: 1px solid transparent; border-radius: var(--r); padding: 2px var(--gap); color: var(--muted); font-size: 12px; }
 .summary:hover { border-color: var(--line-2); color: var(--text); }
 
 /* ---------- panel */
-.ask { padding: 12px 14px; border-bottom: 1px solid var(--line); background: linear-gradient(180deg, #1d1928, var(--panel)); display: flex; flex-direction: column; gap: 6px; }
-.ask label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #cdb6f5; }
+.ask { padding: calc(12px + var(--padY)) 14px; border-bottom: 1px solid var(--line); background: linear-gradient(180deg, #1d1928, var(--panel)); display: flex; flex-direction: column; gap: var(--gap); }
 .ask .row .tin { flex: 1 1 180px; }
 .ask .status { color: var(--muted); font-size: 12px; }
 .ask #agentSel { flex: 0 1 108px; min-width: 0; }
-#askJobs { display: flex; flex-direction: column; gap: 6px; }
+#askJobs { display: flex; flex-direction: column; gap: var(--gap); }
 #askJobs:empty { display: none; }
-.job { display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); font-size: 12px; }
-.job .row { gap: 6px; flex-wrap: nowrap; align-items: center; }
+.job { display: flex; flex-direction: column; gap: var(--gap); padding: calc(var(--gap) + var(--padY)) var(--gap); border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); font-size: 12px; }
+.job .row { gap: var(--gap); flex-wrap: nowrap; align-items: center; }
 .job .jt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .job .js { flex: 1; min-width: 0; }
-.job .x { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 15px; padding: 0 2px; }
+.job .x { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 15px; padding: 0 var(--gap); }
 .pill.jobs { cursor: pointer; color: #cdb6f5; border-color: var(--ai); }
-.gbusy { position: absolute; top: 6px; left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--ai); color: #fff; font-size: 10.5px; font-weight: 600; }
+.gbusy { position: absolute; top: 6px; left: 6px; padding: 1px var(--gap); border-radius: 999px; background: var(--ai); color: #fff; font-size: 10.5px; font-weight: 600; }
 .tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 2; }
 @media (max-width: 899px) { .tabs { position: static; } }
-.tabs button { flex: 1 1 auto; background: none; border: 0; border-bottom: 2px solid transparent; padding: 9px 6px 7px; color: var(--muted); font-weight: 500; }
+.tabs button { flex: 1 1 auto; background: none; border: 0; border-bottom: 2px solid transparent; padding: 9px var(--gap) 7px; color: var(--muted); font-weight: 500; }
 .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
-.tabs .count { font: 500 10px var(--f-mono); background: var(--panel-2); border-radius: 999px; padding: 1px 5px; margin-left: 4px; color: var(--muted); }
+.tabs .count { font: 500 10px var(--f-mono); background: var(--panel-2); border-radius: 999px; padding: 1px var(--gap); margin-left: var(--gap); color: var(--muted); }
 .tabs .count.hot { background: var(--ai); color: #1d1330; }
-.sec { padding: 10px 14px; border-bottom: 1px solid var(--line); }
-.sec h3 { margin: 0 0 6px; font-size: 11px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--faint); font-weight: 600; display: flex; align-items: center; gap: 8px; }
-.layers { display: flex; flex-direction: column; gap: 2px; }
-.lrow { display: grid; grid-template-columns: 28px 28px minmax(0, 1fr) auto; align-items: center; gap: 2px; border-radius: var(--r); padding: 1px; border: 1px solid transparent; }
+.sec { padding: calc(10px + var(--padY)) 14px; border-bottom: 1px solid var(--line); }
+.sec h3 { margin: 0 0 var(--gap); font-size: 11px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--faint); font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.layers { display: flex; flex-direction: column; gap: var(--gap); }
+.lrow { display: grid; grid-template-columns: 16px 28px 28px minmax(0, 1fr) auto; align-items: center; gap: var(--gap); border-radius: var(--r); padding: 0.1rem var(--gap); border: 1px solid transparent; }
+.grip { height: 26px; display: grid; place-items: center; color: var(--faint); cursor: grab; touch-action: none; user-select: none; border-radius: 4px; }
+.grip::before { content: ""; width: 8px; height: 15px; background: radial-gradient(circle, currentColor 1px, transparent 1.4px) 0 0 / 4px 5px; }
+.grip:hover { color: var(--text); background: var(--panel-2); }
+.grip:active { cursor: grabbing; }
+.tgl { width: 34px; height: 26px; padding: 0; border: 0; background: none; position: relative; flex: none; border-radius: 4px; --on: var(--accent); }
+.tgl.solo { --on: var(--warn); }
+.tgl::before { content: ""; position: absolute; left: 4px; top: 6px; width: 26px; height: 14px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line-2); box-sizing: border-box; transition: background .12s, border-color .12s; }
+.tgl::after { content: ""; position: absolute; left: 7px; top: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); transition: transform .12s, background .12s; }
+.tgl[aria-checked="true"]::before { background: color-mix(in srgb, var(--on) 22%, transparent); border-color: var(--on); }
+.tgl[aria-checked="true"]::after { background: var(--on); transform: translateX(12px); }
+.lrow.off .name { opacity: .5; }
+.lrow .ibtn { width: 28px; }
+.lrow .ibtn.solo { margin-left: calc(0.25rem - var(--gap)); } /* Show and Solo sit 0.25rem apart */
+.ibtn.solo[aria-pressed="true"] { color: var(--warn); }
+.layers.soloing .ibtn:not(.solo) { opacity: .35; }
+.lrow.dragging { opacity: 0.4; }
+.lrow.over { border-color: var(--accent); }
 .lrow.sel { background: var(--accent-soft); border-color: rgba(87, 209, 192, 0.35); }
-.lrow .name { background: none; border: 0; text-align: left; padding: 5px 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lrow .name small { color: var(--muted); margin-left: 6px; font-size: 11px; }
-.tag { font: 500 10px/1 var(--f-mono); padding: 3px 5px; border-radius: 4px; background: var(--panel-2); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
+.lrow .name { background: none; border: 0; text-align: left; padding: 5px 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lrow .name small { color: var(--muted); margin-left: var(--gap); font-size: 11px; }
+.tag { font: 500 10px/1 var(--f-mono); padding: 3px var(--gap); border-radius: 4px; background: var(--panel-2); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
 .tag.add { color: #ffcf8a; } .tag.changed { color: var(--warn); }
-.param { display: grid; grid-template-columns: 98px minmax(0, 1fr) 62px; gap: 8px; align-items: center; padding: 3px 0; }
+.param { display: grid; grid-template-columns: 98px minmax(0, 1fr) 72px; gap: var(--gap); align-items: center; padding: calc(var(--gap) / 2) 0; }
 .param label { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .param label.changed { color: var(--warn); }
 .param.stack { display: block; }
 .ramp { display: flex; height: 18px; border-radius: 4px; overflow: hidden; border: 1px solid var(--line); }
 .ramp span { flex: 1; }
-.param.stack label { display: block; margin-bottom: 4px; }
+.param.stack label { display: block; margin-bottom: var(--gap); }
 .tin.code { width: 100%; font: 12px/1.45 var(--f-mono); white-space: pre; overflow: auto; resize: vertical; tab-size: 2; }
 .codeerr { color: var(--bad); font: 12px var(--f-mono); white-space: pre-wrap; flex: 1 1 200px; }
 .param input[type="range"] { width: 100%; accent-color: var(--accent); min-width: 0; }
-.param .num { width: 100%; text-align: right; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; font: 12px var(--f-mono); }
-.param .wide { grid-column: 2 / 4; display: flex; gap: 6px; align-items: center; min-width: 0; }
+.param .num { width: 100%; text-align: right; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 2px var(--gap); font: 12px var(--f-mono); }
+.param .wide { grid-column: 2 / 4; display: flex; gap: var(--gap); align-items: center; min-width: 0; }
 .param .wide select { flex: 1; min-width: 0; }
 .help { grid-column: 1 / -1; color: var(--faint); font-size: 11px; margin-top: -2px; }
-.lhead { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lhead { display: flex; flex-wrap: wrap; gap: var(--gap); align-items: center; }
 .lhead .tin { flex: 1 1 140px; font-weight: 600; }
 .swatch { width: 30px; height: 24px; border: 1px solid var(--line-2); border-radius: 4px; padding: 0; background: none; flex: none; }
+.palpick { margin: 0; inset: auto; padding: var(--gap); background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 12px 40px rgba(0,0,0,0.55); width: max-content;
+  display: grid; grid-template-columns: repeat(8, 24px); gap: 4px; }
+.palpick:not(:popover-open) { display: none; }
+.pbox { width: 24px; height: 24px; padding: 0; border: 1px solid var(--line-2); border-radius: 4px; }
+.pbox[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
 input[type="color"].swatch::-webkit-color-swatch-wrapper { padding: 0; }
 input[type="color"].swatch::-webkit-color-swatch { border: 0; border-radius: 3px; }
-.pal { display: flex; flex-direction: column; gap: 4px; }
-.prow { display: grid; grid-template-columns: 30px minmax(0, 1fr) 84px 24px; gap: 6px; align-items: center; }
+.pal { display: flex; flex-direction: column; gap: var(--gap); }
+.prow { display: grid; grid-template-columns: 30px minmax(0, 1fr) 84px 24px; gap: var(--gap); align-items: center; }
 .empty { padding: 14px; color: var(--muted); }
-.card { margin: 10px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); display: flex; flex-direction: column; gap: 6px; }
+.card { margin: 10px 12px; padding: calc(10px + var(--padY)) 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); display: flex; flex-direction: column; gap: var(--gap); }
 .card.ai { border-color: rgba(201, 166, 255, 0.35); }
-.card .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 11px; color: var(--muted); }
+.card .meta { display: flex; flex-wrap: wrap; gap: var(--gap); align-items: center; font-size: 11px; color: var(--muted); }
 .card .txt { white-space: pre-wrap; overflow-wrap: anywhere; }
 .reply { border-left: 2px solid var(--ai); padding-left: 8px; color: #ddd0f5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .diff { font: 12px/1.6 var(--f-mono); margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
 .diff .from { color: var(--faint); text-decoration: line-through; }
 .diff .to { color: var(--warn); }
-.refs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; padding: 10px 12px; }
+.refs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; padding: calc(10px + var(--padY)) 12px; }
 .ref { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--panel-2); display: flex; flex-direction: column; }
 .ref img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; cursor: zoom-in; background: #000; }
 .ref .tin { border: 0; border-top: 1px solid var(--line); border-radius: 0; font-size: 12px; }
-.ref .row { padding: 6px; }
-.spark { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin-bottom: 10px; }
+.ref .row { padding: calc(var(--gap) + var(--padY)) var(--gap); }
+.spark { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; margin-bottom: 10px; }
 .spark .lbl { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
 .spark svg { width: 100%; height: 60px; display: block; }
-.facts { display: grid; grid-template-columns: auto auto; gap: 2px 12px; font-size: 12px; margin: 0 0 10px; }
+.facts { display: grid; grid-template-columns: auto auto; gap: var(--gap) 12px; font-size: 12px; margin: 0 0 10px; }
 .facts dt { color: var(--muted); } .facts dd { margin: 0; text-align: right; }
-.check { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 0; }
+.check { display: flex; align-items: center; gap: var(--gap); font-size: 12px; padding: calc(var(--gap) / 2) 0; }
 .check .mono { color: var(--muted); margin-left: auto; }
-.bhelp { flex-basis: 100%; color: var(--muted); font-size: 12px; }
-.hlchip { position: absolute; left: 6px; bottom: 6px; line-height: 1.3; font-size: 11px; background: rgba(17,16,21,0.85); border: 1px solid var(--accent); border-radius: 999px; padding: 2px 4px 2px 8px; display: flex; gap: 4px; align-items: center; max-width: calc(100% - 12px); }
-.hlchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vthumb { display: block; width: 100%; height: auto; image-rendering: pixelated; border-radius: 4px; background: #000; }
-.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.steps li { display: flex; gap: 8px; align-items: center; font-size: 12px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.steps li { display: flex; gap: 8px; align-items: center; font-size: 12px; padding: calc(var(--gap) / 2) 0; border-bottom: 1px solid var(--line); }
 .steps li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .steps li.now span { color: var(--accent); }
 details.sec > summary { cursor: pointer; font-size: 11px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--faint); font-weight: 600; }
-details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: var(--muted); font-weight: 400; margin-left: 6px; }
+details.sec[open] > summary { margin-bottom: var(--gap); }
+details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: var(--muted); font-weight: 400; margin-left: var(--gap); }
 /* ---------- gallery */
 .gal .grid { grid-template-columns: repeat(auto-fill, minmax(min(46%, 168px), 1fr)); margin-bottom: 16px; }
-.gcard { background: var(--panel); border: 2px solid var(--line); border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.gcard { background: var(--panel); border: 2px solid var(--line); border-radius: 8px; padding: calc(var(--gap) + var(--padY)) var(--gap); display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
 .gcard.cur { border-color: var(--accent); }
-.gcard > button.open { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 6px; min-width: 0; border-radius: 4px; position: relative; }
+.gcard > button.open { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: var(--gap); min-width: 0; border-radius: 4px; position: relative; }
 .gcard > button.open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .gthumb { width: 100%; aspect-ratio: 1; border-radius: 4px; background-color: #14121a; background-repeat: no-repeat; background-size: 800% 100%; image-rendering: pixelated; animation: gstrip 1s steps(8) infinite; }
 .gthumb.wait { animation: none; background-image: none; display: grid; place-items: center; color: var(--faint); font-size: 11px; }
 @keyframes gstrip { to { background-position-x: 114.2857%; } }
 @media (prefers-reduced-motion: reduce) { .gthumb { animation: none; } }
 .gname { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gfoot { display: flex; gap: 6px; align-items: center; min-height: 24px; flex-wrap: wrap; }
+.gfoot { display: flex; gap: var(--gap); align-items: center; min-height: 24px; flex-wrap: wrap; }
 .gfoot .muted { font-size: 11px; flex: 1 1 auto; }
 .gcard.newcard > button.open .gthumb { aspect-ratio: auto; height: 44px; animation: none; display: grid; place-items: center; font-size: 26px; color: var(--accent); border: 1px dashed var(--line-2); background: transparent; }
-.gnew { display: grid; gap: 8px; max-width: 80ch; margin: 0 0 18px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
-.ggroup { margin: 4px 0 18px; padding-top: 10px; border-top: 1px solid var(--line); }
-.ghead { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+.gnew { display: grid; gap: 8px; max-width: 80ch; margin: 0 0 18px; padding: calc(10px + var(--padY)) 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.ggroup { margin: var(--gap) 0 18px; padding-top: calc(10px + var(--padY)); border-top: 1px solid var(--line); }
+.ghead { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: var(--gap); }
 .ghead h4, .gother { margin: 0; font-size: 14px; }
 .ghead h4 { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gother { padding-top: 10px; margin-bottom: 8px; border-top: 1px solid var(--line); }
+.gother { padding-top: calc(10px + var(--padY)); margin-bottom: 8px; border-top: 1px solid var(--line); }
 .gdir { margin: 0 0 10px; color: var(--muted); font-size: 12.5px; max-width: 80ch; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .gsw { display: inline-flex; gap: 2px; flex-wrap: wrap; }
 .gsw span { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line-2); }
-.gcols { display: flex; flex-wrap: wrap; gap: 6px; }
+.gcols { display: flex; flex-wrap: wrap; gap: var(--gap); }
 .gfoot select.tin { flex: 1 1 100%; min-width: 0; }
 
 /* ---------- full-screen overlays: compare, reference picker */
 .overlay { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; z-index: 30; }
-.ohead, .ofoot { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding-block: 10px; background: var(--panel); }
-.ohead { border-bottom: 1px solid var(--line); padding-top: calc(10px + env(safe-area-inset-top, 0px)); }
-.ofoot { border-top: 1px solid var(--line); padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+.ohead, .ofoot { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding-block: calc(10px + var(--padY)); background: var(--panel); }
+.ohead { border-bottom: 1px solid var(--line); padding-top: calc(10px + var(--padY) + env(safe-area-inset-top, 0px)); }
+.ofoot { border-top: 1px solid var(--line); padding-bottom: calc(10px + var(--padY) + env(safe-area-inset-bottom, 0px)); }
 .ohead h3 { margin: 0; font-size: 15px; }
 .ohead p { margin: 0; color: var(--muted); flex-basis: 100%; max-width: 80ch; }
-.obody { flex: 1; overflow: auto; padding-block: 14px; }
+.obody { flex: 1; overflow: auto; padding-block: calc(14px + var(--padY)); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 220px), 1fr)); gap: 12px; }
-.cell { background: var(--panel); border: 2px solid var(--line); border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0; }
+.cell { background: var(--panel); border: 2px solid var(--line); border-radius: 8px; padding: calc(var(--gap) + var(--padY)) var(--gap); display: flex; flex-direction: column; gap: var(--gap); text-align: left; min-width: 0; }
 .cell[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .cell.refcell { cursor: default; border-style: dashed; }
 .cell canvas, .cell img { width: 100%; aspect-ratio: 1; height: auto; image-rendering: pixelated; display: block; border-radius: 4px; object-fit: contain; background: #000; }
@@ -263,22 +296,28 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
 .settings { max-width: 640px; }
 .settings .sec { padding-inline: 0; }
 .settings .sec p { margin: 0 0 8px; max-width: 70ch; }
-.settings .field { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; font-size: 12.5px; color: var(--muted); }
+.settings .field { display: flex; flex-direction: column; gap: var(--gap); margin: 8px 0; font-size: 12.5px; color: var(--muted); }
 .settings .field .tin { width: 100%; }
-.settings .banner { margin: 0 0 6px; padding: 8px 10px; border-radius: 6px; }
+.settings .banner { margin: 0 0 var(--gap); padding: calc(8px + var(--padY)) 10px; border-radius: 6px; }
 .refview { display: flex; justify-content: center; }
 .refview canvas { max-width: 100%; height: auto; cursor: crosshair; }
 .picked { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .picked .sw { width: 28px; height: 28px; border-radius: 4px; border: 1px solid var(--line-2); }
 .toast { display: flex; align-items: center; gap: 10px; position: fixed; left: 50%; bottom: calc(16px + var(--kb, 0px) + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--panel-2); border: 1px solid var(--line-2);
-  border-radius: 8px; padding: 8px 14px; z-index: 40; box-shadow: 0 8px 30px rgba(0,0,0,0.5); max-width: calc(100vw - 32px); }
+  border-radius: 8px; padding: calc(8px + var(--padY)) 14px; z-index: 40; box-shadow: 0 8px 30px rgba(0,0,0,0.5); max-width: calc(100vw - 32px); }
 @media (max-width: 560px) {
   .mark { display: none; }
   .hide-sm { display: none !important; }
-  .stagebox { height: min(34vh, 100vw) !important; padding: 6px; }
-  .transport, .viewbar { padding: 4px 10px; }
+  .stagebox { height: min(34vh, 100vw) !important; padding: var(--gap); }
+  .transport, .viewbar { padding: calc(var(--gap) + var(--padY)) 10px; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+/* ---------- one control height (last, so it wins): buttons, selects, text and number boxes, switches, handles */
+.btn, input.tin, select.tin, .viewbar select, .transport select, .param .num, .seg, .ibtn, .tgl, .grip, input[type="color"].swatch, button.swatch, .lrow .name, .fxname { box-sizing: border-box; height: var(--ctl); }
+.btn { display: inline-flex; align-items: center; justify-content: center; }
+.btn, input.tin, select.tin, .viewbar select, .transport select, .param .num, .lrow .name { padding-block: 0; }
+.ibtn { width: var(--ctl); }
+.tgl::before { top: calc(50% - 7px); } .tgl::after { top: calc(50% - 4px); }
 </style>
 
 <div class="app" id="app">
@@ -301,7 +340,6 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
       <div class="stagebox" id="stagebox">
         <div class="stage" id="stage">
           <canvas id="stageCanvas" width="384" height="384" aria-label="Effect preview. Click to pin a note."></canvas>
-          <div class="hlchip" id="hlChip" hidden><span id="hlChipText"></span><button class="x" id="hlChipX" aria-label="Stop highlighting the selected layer">×</button></div>
           <div class="bgchip" id="bgChip" hidden><span id="bgChipText"></span><button class="x" id="bgChipX" aria-label="Stop using image as background">×</button></div>
         </div>
         <figure class="refside" id="refSide" hidden>
@@ -310,25 +348,28 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
         </figure>
       </div>
       <div class="transport">
-        <button class="btn small" id="playBtn" aria-label="Pause" style="min-width:56px">Pause</button>
-        <button class="ibtn" id="prevBtn" aria-label="Previous frame">◀</button>
-        <button class="ibtn" id="nextBtn" aria-label="Next frame">▶</button>
+        <div id="speed"></div>
+        <button class="ibtn" id="prevBtn" aria-label="Previous frame" title="Previous frame"></button>
+        <button class="ibtn" id="playBtn" aria-label="Pause" title="Pause"></button>
+        <button class="ibtn" id="nextBtn" aria-label="Next frame" title="Next frame"></button>
         <div class="scrubwrap"><input type="range" id="scrub" min="0" max="23" value="0" aria-label="Frame"><div class="ticks" id="ticks" aria-hidden="true"></div></div>
         <span class="tread mono" id="tread"><b>00</b>/24</span>
-        <select id="speed" aria-label="Playback speed"><option value="2">Speed 2×</option><option value="1" selected>Speed 1×</option><option value="0.5">Speed ½×</option><option value="0.25">Speed ¼×</option></select>
       </div>
       <div class="viewbar">
         <label>Background <select id="bgSel" aria-label="Background"></select></label>
         <button class="btn small" id="rerollBtn" title="Same settings, new randomness: sparks, debris, smoke and noise land differently. Undo brings the old one back.">Reroll</button>
         <button class="btn small" id="actualBtn" aria-pressed="false" title="Show the effect at the size it has in a game: one pixel of the effect per pixel of your screen">Actual size</button>
+        <button class="btn small" id="engBtn">Download for Godot, Defold + other engines</button>
+        <button class="btn small" id="videoBtn">Preview video</button>
       </div>
     </section>
 
+    <div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Resize the controls panel" tabindex="0" title="Drag to resize the panel (double-click: reset)"></div>
+
     <section class="panel" id="panel" aria-label="Controls">
       <div class="ask" id="askBox">
-        <label for="askText">Ask</label>
         <div class="row">
-          <input class="tin" id="askText" placeholder="Describe a change">
+          <input class="tin" id="askText" placeholder="Describe a change" aria-label="Ask">
           <select class="tin" id="agentSel" aria-label="Who answers" hidden></select>
           <button class="btn ai" id="askBtn">Ask</button>
         </div>
@@ -338,7 +379,7 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
       </div>
       <div class="tabs" role="tablist">
         <button role="tab" data-tab="edit" aria-selected="true">Edit</button>
-        <button role="tab" data-tab="colors" aria-selected="false">Colors</button>
+        <button role="tab" data-tab="colors" aria-selected="false">Palette</button>
         <button role="tab" data-tab="choices" aria-selected="false">Choices<span class="count" id="cCount">0</span></button>
         <button role="tab" data-tab="refs" aria-selected="false">Images</button>
         <button role="tab" data-tab="history" aria-selected="false">History</button>
@@ -375,14 +416,14 @@ const item = id => S.db.doc(ITEMS + '/' + id);
 const S = {
   base: null, baseVersion: 0, baseMeta: null, cur: null, sel: null, tab: 'edit',
   frame: 0, playing: true, speed: 1, actual: false, bg: 'dark', bgRef: null, bgImg: null, sideRef: null,
-  muted: new Set(), solo: null,
+  muted: new Set(), solo: null, fold: {},
   cache: { gen: 0, size: 128, groups: [], frames: [] },
   metrics: null, metricsGen: 0,
   notes: [], proposals: [], refs: [], versions: [],
   db: null, assets: null, downloads: null, roundApi: null, sample: null, remotePending: null,
   composer: null, hotNote: null, overlay: null, saving: false, asking: null, propsLoaded: false,
   sources: {}, sourceItems: [], templates: [], effects: [], groups: [], allIds: [],
-  undo: [], redo: [], snap: undefined, hl: true, hlCache: { gen: 0, size: 128, groups: [], frames: [] }, hlMasks: {},
+  undo: [], redo: [], snap: undefined,
 };
 // Who made an item: the artist, or an agent (a round, or Ask). Items saved before agents were named say 'claude'.
 const builtinLabel = () => 'Anthropic API';
@@ -394,7 +435,6 @@ const store = {
 };
 store.set('zoom', null); // the old zoom steps are gone; don't keep a stale choice around
 if (BGS[store.get('bg')]) S.bg = store.get('bg');
-if (store.get('hl') === '0') S.hl = false;
 
 // ---------------------------------------------------------------- helpers
 function h(tag, attrs, ...kids) {
@@ -467,52 +507,9 @@ function renderFrames(effect, target, onDone) {
 let renderTimer = 0;
 function rerender() {
   clearTimeout(renderTimer);
-  renderTimer = setTimeout(() => { layoutStage(); renderFrames(displayEffect(), S.cache, () => { scheduleMetrics(); refreshHighlight(); }); }, 16);
-}
-// Selected layer highlight: the effect is also rendered WITHOUT the selected layer; pixels that
-// differ are the layer's part (this works for every blend, including layers that rework what's below).
-const hlLayer = () => (S.hl && S.sel && !S.overlay && S.cur && layerById(S.sel)) || null;
-function refreshHighlight() {
-  const l = hlLayer(), chip = $('hlChip');
-  if (!l) { chip.hidden = true; S.hlFor = null; draw(); return; }
-  const key = l.id + ':' + S.cache.gen;
-  if (S.hlFor === key) { draw(); return; }
-  S.hlFor = key; S.hlMasks = {};
-  const e = displayEffect(); const t = e.layers.find(x => x.id === l.id); if (t) t.enabled = false;
-  renderFrames(e, S.hlCache, () => draw());
-}
-function hlMask(f) {
-  const N = S.cache.size, a = S.cache.frames[f], b = S.hlCache.frames[f];
-  if (!a || !b || S.hlCache.size !== N || S.hlCache.doneGen !== S.hlCache.gen) return S.hlMasks[f] || null;
-  if (S.hlMasks[f] && S.hlMasks[f].gen === S.hlCache.gen) return S.hlMasks[f];
-  const off = document.createElement('canvas'); off.width = off.height = N;
-  const g = off.getContext('2d', { willReadFrequently: true });
-  // compare what is on screen (over the background): faint coverage alone would look like a big change in raw colors
-  const pix = passes => { g.fillStyle = '#000'; g.fillRect(0, 0, N, N); paintFrame(g, passes, N, N); return g.getImageData(0, 0, N, N).data; };
-  const A = pix(a), B = pix(b), part = new Uint8Array(N * N);
-  let n = 0;
-  for (let i = 0; i < N * N; i++) { const j = i * 4; if (Math.abs(A[j] - B[j]) + Math.abs(A[j + 1] - B[j + 1]) + Math.abs(A[j + 2] - B[j + 2]) > 9) { part[i] = 1; n++; } }
-  const m = new ImageData(N, N);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const i = y * N + x, j = i * 4;
-    if (!part[i]) { m.data[j] = 10; m.data[j + 1] = 9; m.data[j + 2] = 14; m.data[j + 3] = 185; continue; }
-    const edge = (x > 0 && !part[i - 1]) || (x < N - 1 && !part[i + 1]) || (y > 0 && !part[i - N]) || (y < N - 1 && !part[i + N]);
-    if (edge) { m.data[j] = 87; m.data[j + 1] = 209; m.data[j + 2] = 192; m.data[j + 3] = 150; }
-  }
-  const c = document.createElement('canvas'); c.width = c.height = N; c.getContext('2d').putImageData(m, 0, 0);
-  return (S.hlMasks[f] = { gen: S.hlCache.gen, canvas: c, n });
-}
-function drawHighlight(ctx, W) {
-  const l = hlLayer(), chip = $('hlChip');
-  if (!l) { chip.hidden = true; return; }
-  const mk = hlMask(S.frame);
-  chip.hidden = false;
-  $('hlChipText').textContent = !mk ? `Finding ${l.label}…` : mk.n ? `Highlighting ${l.label}` : `${l.label}: nothing in this frame`;
-  if (!mk) return;
-  ctx.imageSmoothingEnabled = isSmooth(S.cur); ctx.drawImage(mk.canvas, 0, 0, W, W);
+  renderTimer = setTimeout(() => { layoutStage(); renderFrames(displayEffect(), S.cache, () => scheduleMetrics()); }, 16);
 }
 const isSmooth = e => !!e && (e.canvas || {}).mode !== 'pixel';
-$('hlChipX').onclick = () => { S.hl = false; store.set('hl', '0'); refreshHighlight(); renderTabs(); };
 
 function paintBg(ctx, w, hgt) {
   if (S.bg === 'checker') {
@@ -553,6 +550,22 @@ function layoutStage() {
   draw();
 }
 new ResizeObserver(() => layoutStage()).observe($('stagebox'));
+// The divider: drag it (or use the arrow keys) to set the panel's width; the width is kept between visits.
+// The CSS clamps it again whenever the window shrinks.
+{
+  const split = $('split'), work = document.querySelector('.work'), MIN = 340;
+  const set = w => { w = Math.round(Math.min(Math.max(w, MIN), Math.max(MIN, innerWidth - 380))); work.style.setProperty('--panelW', w + 'px'); split.setAttribute('aria-valuenow', w); return w; };
+  const save = () => store.set('panelW', String($('panel').offsetWidth));
+  set(+store.get('panelW') || 400);
+  split.onpointerdown = e => { e.preventDefault(); split.setPointerCapture(e.pointerId); split.classList.add('drag'); };
+  split.onpointermove = e => { if (split.classList.contains('drag')) set(work.getBoundingClientRect().right - e.clientX - split.offsetWidth / 2); };
+  split.onpointerup = split.onpointercancel = () => { split.classList.remove('drag'); save(); };
+  split.ondblclick = () => { set(400); save(); };
+  split.onkeydown = e => {
+    const d = { ArrowLeft: 1, ArrowRight: -1 }[e.key];
+    if (d) { e.preventDefault(); set($('panel').offsetWidth + d * (e.shiftKey ? 64 : 16)); save(); }
+  };
+}
 new ResizeObserver(() => document.documentElement.style.setProperty('--headH', $('top').offsetHeight + 'px')).observe($('top'));
 
 function draw() {
@@ -562,7 +575,6 @@ function draw() {
   paintBg(ctx, W, W);
   stageCanvas.classList.toggle('smooth', isSmooth(S.cur));
   paintFrame(ctx, S.cache.frames[S.frame % (S.cache.frames.length || 1)], W, W, isSmooth(S.cur));
-  drawHighlight(ctx, W);
   updateTransport();
   drawPins();
   if (S.overlay && S.overlay.kind === 'compare') drawCompare();
@@ -584,8 +596,23 @@ function tick(t) {
   }
   requestAnimationFrame(tick);
 }
-function setPlaying(p) { S.playing = p; acc = 0; document.querySelectorAll('#playBtn, .playsync').forEach(b => { b.textContent = p ? 'Pause' : 'Play'; b.setAttribute('aria-label', p ? 'Pause' : 'Play'); }); }
-function setSpeed(v) { S.speed = +v; document.querySelectorAll('#speed, .speedsync').forEach(x => { x.value = String(S.speed); }); }
+// Small line icons (16px, currentColor)
+const ICON = {
+  play: '<path d="M4.5 2.5v11l9-5.5z" fill="currentColor" stroke="none"/>',
+  pause: '<path d="M4.5 2.5h2.5v11H4.5zM9 2.5h2.5v11H9z" fill="currentColor" stroke="none"/>',
+  prev: '<path d="M12.5 3v10M10 3L3 8l7 5z" fill="currentColor"/>', // step back one frame: triangle then bar (not the skip-track bar then triangle)
+  next: '<path d="M3.5 3v10M6 3l7 5-7 5z" fill="currentColor"/>',
+  eye: '<path d="M1 8s2.4-4.5 7-4.5S15 8 15 8s-2.4 4.5-7 4.5S1 8 1 8z"/><circle cx="8" cy="8" r="2" fill="currentColor"/>',
+  eyeOff: '<path d="M1 8s2.4-4.5 7-4.5S15 8 15 8s-2.4 4.5-7 4.5S1 8 1 8z"/><path d="M2.5 13.5l11-11"/>',
+  spot: '<g transform="rotate(45 8 8)"><rect x="1.5" y="4.5" width="3" height="7" rx="1" fill="currentColor" fill-opacity=".25"/><path d="M5.8 5v6" stroke-width="2"/><path d="M3 11.5v1.8"/><path d="M8 8h8M8 4.8l4.3-2.6M8 11.2l4.3 2.6"/></g>', // a floodlight (wide lamp head on a stem) aimed down-right, long rays fanning out; ponytail: the head is shallower so the rays fit the 16px box, shrink it more for longer rays
+};
+const ico = n => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${ICON[n]}</svg>`; return t.content.firstChild; };
+function setPlaying(p) { S.playing = p; acc = 0; document.querySelectorAll('#playBtn, .playsync').forEach(b => { b.replaceChildren(ico(p ? 'pause' : 'play')); b.setAttribute('aria-label', p ? 'Pause' : 'Play'); b.title = p ? 'Pause' : 'Play'; }); }
+// Playback speed: one small toggle group, used in the transport bar and in Compare; setSpeed keeps every copy in step.
+const SPEEDS = [[2, '2×'], [1, '1×'], [0.5, '½×'], [0.25, '¼×']];
+const speedSeg = () => h('div', { class: 'seg speed', role: 'group', 'aria-label': 'Playback speed' }, SPEEDS.map(([v, text]) =>
+  h('button', { 'data-v': v, title: 'Play at ' + text + ' speed', 'aria-pressed': String(v === S.speed), onclick: () => setSpeed(v), text })));
+function setSpeed(v) { S.speed = +v; document.querySelectorAll('.speed button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === S.speed))); }
 // The clock's length: the effect's frames, or while Compare is open the longest option's, so an option
 // longer than the current effect (more frames for smoke that lingers) shows all of itself.
 const playFrames = () => (S.overlay && S.overlay.kind === 'compare' && S.overlay.F) || S.cur.canvas.frames;
@@ -812,10 +839,16 @@ function renderChoiceBar() {
 }
 
 // ------------------------------------------------------------ Edit tab
+// An on/off switch (the same look as the layer Show/Solo switches)
+function toggle(on, label, set) {
+  return h('button', { class: 'tgl', role: 'switch', 'aria-checked': String(on), 'aria-label': label, onclick: () => set(!on) });
+}
 function paramRow(spec, value, baseValue, onSet, onLive) {
   const changed = baseValue !== undefined && JSON.stringify(baseValue) !== JSON.stringify(value);
   const row = h('div', { class: 'param' }, h('label', { class: changed ? 'changed' : '', title: changed ? `Saved value: ${baseValue}` : spec.label, text: spec.label }));
-  if (spec.type === 'choice') {
+  if (spec.type === 'choice' && spec.options && spec.options.length === 2 && spec.options[0] === 'Off') {
+    row.append(h('div', { class: 'wide' }, toggle(+value === 1, spec.label, on => onSet(on ? 1 : 0))));
+  } else if (spec.type === 'choice') {
     row.append(h('div', { class: 'wide' }, h('select', { class: 'tin', 'aria-label': spec.label, onchange: e => onSet(+e.target.value) }, (spec.options || []).map((o, i) => h('option', { value: i, selected: i === +value, text: o })))));
   } else if (spec.type === 'source') {
     const ids = Object.keys(S.sources);
@@ -824,8 +857,12 @@ function paramRow(spec, value, baseValue, onSet, onLive) {
   } else if (spec.type === 'ease') {
     row.append(h('div', { class: 'wide' }, h('select', { class: 'tin', 'aria-label': spec.label, onchange: e => onSet(e.target.value) }, Object.keys(FX.EASE).map(k => h('option', { value: k, selected: k === value, text: k }))), easeSvg(value)));
   } else if (spec.type === 'color') {
-    row.append(h('div', { class: 'wide' }, h('span', { class: 'swatch', style: `display:inline-block;background:${S.cur.palette[value] || '#f0f'}` }),
-      h('select', { class: 'tin', 'aria-label': spec.label, onchange: e => onSet(e.target.value) }, Object.keys(S.cur.palette).map(k => h('option', { value: k, selected: k === value, text: k })))));
+    // the swatch opens the palette as plain boxes (native popover: top layer, closes on outside click / Esc)
+    const pop = h('div', { class: 'palpick', popover: 'auto' }, Object.entries(S.cur.palette).map(([k, hex]) =>
+      h('button', { class: 'pbox', 'aria-label': k, 'aria-pressed': String(k === value), style: `background:${hex}`, onclick: () => { pop.hidePopover(); onSet(k); } })));
+    const sw = h('button', { class: 'swatch', 'aria-label': spec.label + ': ' + value, style: `background:${S.cur.palette[value] || '#f0f'}`,
+      onclick: () => { pop.showPopover(); const r = sw.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = r.bottom + 4 + 'px'; } });
+    row.append(h('div', { class: 'wide' }, sw, h('span', { class: 'muted', text: value }), pop));
   } else if (spec.type === 'code') {
     const ta = h('textarea', { class: 'tin code', rows: 14, spellcheck: 'false', autocapitalize: 'off', 'aria-label': spec.label });
     ta.value = value || '';
@@ -856,22 +893,33 @@ function easeSvg(name) {
   const pl = document.createElementNS(NS, 'polyline'); pl.setAttribute('points', pts.join(' ')); pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', '#57d1c0'); pl.setAttribute('stroke-width', '1.5');
   svg.append(pl); return svg;
 }
+let dragLayer = null; // id of the layer being dragged in the list
 function layerList() {
   const base = S.base ? FX.normalizeEffect(S.base) : null;
-  const box = h('div', { class: 'layers' });
+  const box = h('div', { class: 'layers' + (S.solo ? ' soloing' : '') });
   for (const l of [...S.cur.layers].reverse()) {
     const changed = base && JSON.stringify(base.layers.find(b => b.id === l.id)) !== JSON.stringify(l);
-    box.append(h('div', { class: 'lrow' + (S.sel === l.id ? ' sel' : '') },
-      h('button', { class: 'ibtn', title: S.muted.has(l.id) ? 'Show layer (preview only)' : 'Hide layer (preview only)', 'aria-pressed': String(!S.muted.has(l.id)), onclick: () => { S.muted.has(l.id) ? S.muted.delete(l.id) : S.muted.add(l.id); renderTabs(); rerender(); } }, S.muted.has(l.id) ? '–' : '●'),
-      h('button', { class: 'ibtn', title: 'Solo this layer (preview only)', 'aria-pressed': String(S.solo === l.id), onclick: () => { S.solo = S.solo === l.id ? null : l.id; renderTabs(); rerender(); } }, 'S'),
-      h('button', { class: 'name', onclick: () => selectLayer(S.sel === l.id ? null : l.id) }, l.label, h('small', { text: FX.TYPES[l.type].label })),
-      h('span', { class: 'row', style: 'gap:4px' }, changed ? h('span', { class: 'tag changed', text: 'edited' }) : null, h('span', { class: 'tag' + (l.blend === 'add' ? ' add' : ''), title: BLEND[l.blend] ? BLEND[l.blend][1] : '', text: BLEND[l.blend] ? BLEND[l.blend][0] : l.blend }))));
+    const hidden = S.muted.has(l.id) || (S.solo && S.solo !== l.id);
+    const row = h('div', { class: 'lrow' + (S.sel === l.id ? ' sel' : '') + (hidden ? ' off' : ''),
+      ondragover: e => { if (dragLayer && dragLayer !== l.id) { e.preventDefault(); row.classList.add('over'); } },
+      ondragleave: () => row.classList.remove('over'),
+      ondrop: e => { e.preventDefault(); row.classList.remove('over'); moveLayerTo(dragLayer, l.id); } },
+      h('span', { class: 'grip', draggable: 'true', title: 'Drag to reorder', 'aria-hidden': 'true',
+        ondragstart: e => { dragLayer = l.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', l.id); e.dataTransfer.setDragImage(row, 12, 13); row.classList.add('dragging'); },
+        ondragend: () => { dragLayer = null; row.classList.remove('dragging'); } }),
+      h('button', { class: 'ibtn', 'aria-pressed': String(!S.muted.has(l.id)), 'aria-label': 'Show ' + l.label, title: 'Show or hide this layer (preview only)',
+        onclick: () => { S.muted.has(l.id) ? S.muted.delete(l.id) : S.muted.add(l.id); renderTabs(); rerender(); } }, ico(S.muted.has(l.id) ? 'eyeOff' : 'eye')),
+      h('button', { class: 'ibtn solo', 'aria-pressed': String(S.solo === l.id), 'aria-label': 'Solo ' + l.label, title: 'Solo: show only this layer (preview only)',
+        onclick: () => { S.solo = S.solo === l.id ? null : l.id; renderTabs(); rerender(); } }, ico('spot')),
+      h('button', { class: 'name', onclick: () => selectLayer(S.sel === l.id ? null : l.id) }, l.label, l.label.trim().toLowerCase() === FX.TYPES[l.type].label.toLowerCase() ? null : h('small', { text: FX.TYPES[l.type].label })),
+      h('span', { class: 'row', style: 'gap:var(--gap)' }, changed ? h('span', { class: 'tag changed', text: 'edited' }) : null));
+    box.append(row);
   }
   const typeSel = h('select', { class: 'tin', 'aria-label': 'Layer type to add', style: 'flex:1' }, Object.entries(FX.TYPES).map(([k, T]) => h('option', { value: k, text: T.label })));
   return h('div', { class: 'sec' },
-    h('h3', {}, 'Layers', h('span', { class: 'spacer' }), h('span', { class: 'muted', style: 'text-transform:none;letter-spacing:0;font-weight:400', text: 'top layer draws last' })),
+    h('h3', { text: 'Layers' }),
     box,
-    h('div', { class: 'row', style: 'margin-top:8px' }, typeSel, h('button', { class: 'btn small', onclick: () => addLayer(typeSel.value) }, 'Add layer')));
+    h('div', { class: 'row', style: 'margin-top:var(--gap)' }, typeSel, h('button', { class: 'btn small', onclick: () => addLayer(typeSel.value) }, 'Add layer')));
 }
 // What each blend does, in the artist's terms: [tag, explanation]
 const BLEND = {
@@ -879,7 +927,7 @@ const BLEND = {
   normal: ['paint', 'Paint covers what is under it, like a layer of paint (see-through where it is faint). For smoke, debris, ice, solid shapes.'],
   replace: ['rework', 'Reworks the layers under it (bends, mirrors or relights them) instead of drawing on top.'],
 };
-function selectLayer(id) { S.sel = id; renderTabs(); refreshHighlight(); }
+function selectLayer(id) { S.sel = id; renderTabs(); }
 function addLayer(type) {
   let n = 1; while (layerById(type + n)) n++;
   const id = type + n;
@@ -890,45 +938,36 @@ function tabEdit(body) {
   effectSettings(body);
   body.append(layerList());
   const l = S.sel && layerById(S.sel);
-  if (!l) return;
+  if (!l) return void body.append(h('div', { class: 'empty', text: 'Select a layer for editing' }));
   const T = FX.TYPES[l.type];
   const baseL = S.base ? FX.normalizeEffect(S.base).layers.find(b => b.id === l.id) : null;
-  const idx = S.cur.layers.indexOf(l);
   body.append(h('div', { class: 'sec' }, h('div', { class: 'lhead' },
     h('input', { class: 'tin', value: l.label, 'aria-label': 'Layer name', onchange: e => { l.label = e.target.value || T.label; edited(); } }),
     l.blend === 'replace' ? h('span', { class: 'tag', text: 'rework' }) : h('select', { class: 'tin', style: 'flex:0 0 auto;width:auto', 'aria-label': 'How the layer combines with the layers under it', onchange: e => { l.blend = e.target.value; edited(); } },
       h('option', { value: 'add', selected: l.blend === 'add', text: 'Glow (adds light)' }), h('option', { value: 'normal', selected: l.blend === 'normal', text: 'Paint (covers)' })),
-    h('button', { class: 'btn small', 'aria-pressed': String(S.hl), title: 'Dim everything that is not part of this layer', onclick: () => { S.hl = !S.hl; store.set('hl', S.hl ? '1' : '0'); refreshHighlight(); renderTabs(); } }, 'Highlight'),
-    h('div', { class: 'bhelp', text: (BLEND[l.blend] || ['', ''])[1] }),
     h('div', { class: 'row' },
-      h('button', { class: 'btn small', disabled: idx === S.cur.layers.length - 1, onclick: () => moveLayer(idx, 1) }, 'Draw above'),
-      h('button', { class: 'btn small', disabled: idx === 0, onclick: () => moveLayer(idx, -1) }, 'Draw below'),
       h('button', { class: 'btn small', onclick: () => dupLayer(l) }, 'Duplicate'),
       h('button', { class: 'btn small danger', onclick: () => delLayer(l) }, 'Delete')))));
   const groups = {};
   for (const p of T.params) (groups[p.group] = groups[p.group] || []).push(p);
   // settings that only apply to some choices (a cycle's sprite vs pattern) show only when they apply
   const applies = sp => !(sp.when && !Object.entries(sp.when).every(([k, vals]) => vals.includes(Math.round(+l.params[k]))))
-    && !(sp.uses && !new RegExp(sp.uses).test(l.params.code || ''))
     && !(sp.ramp && +sp.key.slice(1) >= Math.round(+l.params.count || 0));
   for (const [g, specs0] of Object.entries(groups)) {
     const specs = specs0.filter(applies);
     if (!specs.length) continue;
-    // common settings (Area) stay folded until used
-    const folded = specs.every(p => p.common) && specs.every(p => l.params[p.key] === p.def);
-    const sec = folded ? h('details', { class: 'sec' }, h('summary', { text: g })) : h('div', { class: 'sec' }, h('h3', { text: g }));
+    // every group folds; Code and unused common settings (Area) start folded, and a choice sticks while the layer is open
+    const folded = g === 'Code' || (specs.every(p => p.common) && specs.every(p => l.params[p.key] === p.def)), fk = l.id + '|' + g;
+    const sec = h('details', { class: 'sec', open: fk in S.fold ? S.fold[fk] : !folded, ontoggle: e => { S.fold[fk] = e.target.open; } }, h('summary', { text: g }));
     const names = l.type === 'shader' ? String(l.params.names || '').split(',').map(x => x.trim()) : [];
     for (const spec0 of specs) {
       const ni = ['a', 'b', 'c', 'd'].indexOf(spec0.key), spec = ni >= 0 && names[ni] ? Object.assign({}, spec0, { label: names[ni] }) : spec0;
       sec.append(paramRow(spec, l.params[spec.key], baseL ? baseL.params[spec.key] : undefined,
       v => { l.params[spec.key] = v; edited(); }, v => { l.params[spec.key] = v; rerender(); }));
     }
-    if (g === 'Ramp') sec.prepend(rampTools(l));
+    if (g === 'Ramp') sec.querySelector('summary').after(rampTools(l));
     body.append(sec);
   }
-  const sel = h('select', { class: 'tin', style: 'flex:1', 'aria-label': 'Setting to explore' }, T.params.map(p => h('option', { value: p.key, text: p.label })));
-  body.append(h('div', { class: 'sec' }, h('h3', { text: 'Explore one setting' }),
-    h('div', { class: 'row' }, sel, h('button', { class: 'btn small', onclick: () => openExplore(l, sel.value) }, 'Compare 6'))));
 }
 // A palette cycle's ramp: the colors as a strip, and a helper that builds an evenly stepped ramp
 // between two palette colors (new slots named after the layer, e.g. lava1..lava6).
@@ -949,20 +988,20 @@ function rampTools(l) {
     for (let k = 0; k < N; k++) l.params['c' + k] = base + (k < up ? k + 1 : 2 * up - k - 1);
     l.params.count = N; edited();
   };
-  return h('div', {}, strip, h('div', { class: 'row', style: 'margin:6px 0' }, a, h('span', { class: 'muted', text: '→' }), b, steps,
-    h('label', { class: 'row muted', style: 'gap:4px' }, back, 'and back'), h('button', { class: 'btn small', onclick: build }, 'Build ramp')));
+  return h('div', {}, strip, h('div', { class: 'row', style: 'margin:var(--gap) 0' }, a, h('span', { class: 'muted', text: '→' }), b, steps,
+    h('label', { class: 'row muted', style: 'gap:var(--gap)' }, back, 'and back'), h('button', { class: 'btn small', onclick: build }, 'Build ramp')));
 }
 function effectSettings(body) {
   const c = S.cur.canvas, b = S.base ? FX.normalizeEffect(S.base).canvas : {};
   const px = c.mode === 'pixel' ? c.pixelSize : c.size;
   const sec = h('details', { class: 'sec', open: S.effOpen || !S.cur.layers.length, ontoggle: e => { S.effOpen = e.target.open; } },
-    h('summary', {}, 'Effect', h('span', { class: 'mono', text: `${px}×${px} px · ${c.frames} frames · ${c.fps} fps · ${(c.frames / c.fps).toFixed(2)} s` })));
+    h('summary', {}, 'Setup', h('span', { class: 'mono', text: `${px}×${px} px · ${c.frames} frames · ${c.fps} fps · ${(c.frames / c.fps).toFixed(2)} s` })));
   sec.append(h('div', { class: 'param' }, h('label', { text: 'Name' }), h('div', { class: 'wide' }, h('input', { class: 'tin', value: S.cur.name || '', 'aria-label': 'Effect name', onchange: e => renameEffect(e.target.value) }))));
   if (S.db && S.groupsLoaded) {
     const g = groupOf(EID);
     sec.append(h('div', { class: 'param' }, h('label', { text: 'Group' }), h('div', { class: 'wide' }, h('select', { class: 'tin', 'aria-label': 'Group', onchange: e => { if (e.target.value === '+') openGallery({ newGroup: true }); else setGroup(EID, e.target.value); } },
       h('option', { value: '', text: 'None', selected: !g }), S.groups.map(x => h('option', { value: x.id, text: x.name, selected: !!g && g.id === x.id })), h('option', { value: '+', text: 'New group…' })))));
-    if (g && g.direction) sec.append(h('p', { class: 'gdir', style: 'margin:2px 0 8px', text: g.direction }));
+    if (g && g.direction) sec.append(h('p', { class: 'gdir', style: 'margin:var(--gap) 0', text: g.direction }));
   }
   const pixel = c.mode === 'pixel';
   const run = (spec) => sec.append(paramRow(spec, c[spec.key], b[spec.key], v => { c[spec.key] = v; edited(); }, v => { c[spec.key] = v; rerender(); }));
@@ -982,7 +1021,7 @@ function effectSettings(body) {
   seg('loop', 'Plays', 'Once: a one-shot (hits, explosions). Loops: repeats in the game, and moving textures (water, clouds, lightning) line up so the repeat has no jump.',
     [['no', 'Once'], ['yes', 'Loops']], x => (x.loop ? 'yes' : 'no'));
   sec.append(h('div', { class: 'param' }, h('label', { class: b.tile !== undefined && b.tile !== c.tile ? 'changed' : '', text: 'Tiles seamlessly' }),
-    h('div', { class: 'wide' }, h('input', { type: 'checkbox', checked: !!c.tile, 'aria-label': 'Tiles seamlessly', onchange: e => { c.tile = e.target.checked; edited(); } }))));
+    h('div', { class: 'wide' }, toggle(!!c.tile, 'Tiles seamlessly', on => { c.tile = on; edited(); }))));
   if (pixel) {
     const PCOL = [['drawn', 'Palette + sprite colors'], ['palette', 'Palette only'], ['free', 'Any color']];
     const pc = c.pixelColors || 'drawn';
@@ -990,7 +1029,6 @@ function effectSettings(body) {
       h('div', { class: 'wide' }, h('select', { class: 'tin', 'aria-label': 'Pixel colors', onchange: e => { c.pixelColors = e.target.value; edited(); } }, PCOL.map(([v, t]) => h('option', { value: v, selected: v === pc, text: t }))))));
     run({ key: 'alphaCut', label: 'Edge cutoff', type: 'num', min: 0.05, max: 0.95, step: 0.01, help: 'How solid a pixel must be to be drawn: higher gives tighter, cleaner edges.' });
   }
-  sec.append(h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn small', onclick: downloadEngines }, 'Download for Godot, Defold + other engines'), h('button', { class: 'btn small', onclick: recordVideo }, 'Preview video')));
   body.append(sec);
 }
 async function renameEffect(name) {
@@ -1026,7 +1064,7 @@ async function deleteEffect(id) {
   }
   return true;
 }
-function moveLayer(i, d) { const L = S.cur.layers; const j = i + d; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; edited(); }
+function moveLayerTo(id, toId) { const L = S.cur.layers, i = L.findIndex(x => x.id === id), j = L.findIndex(x => x.id === toId); if (i < 0 || j < 0 || i === j) return; L.splice(j, 0, L.splice(i, 1)[0]); edited(); }
 function dupLayer(l) { let n = 2; while (layerById(l.id + '_' + n)) n++; const c = clone(l); c.id = l.id + '_' + n; c.label = l.label + ' ' + n; S.cur.layers.splice(S.cur.layers.indexOf(l) + 1, 0, c); S.sel = c.id; edited(); }
 function delLayer(l) {
   if (S.cur.layers.length <= 1) { toast('An effect needs at least one layer.'); return; }
@@ -1034,7 +1072,7 @@ function delLayer(l) {
   toast(`Deleted ${l.label}.`, { label: 'Undo', run: () => undo() });
 }
 
-// --------------------------------------------------------- Colors tab
+// --------------------------------------------------------- Palette tab
 function tabColors(body) {
   const base = S.base ? FX.normalizeEffect(S.base).palette : {};
   const pal = h('div', { class: 'pal' });
@@ -1046,20 +1084,16 @@ function tabColors(body) {
       hexIn,
       h('button', { class: 'ibtn', title: 'Remove color', 'aria-label': 'Remove ' + name, onclick: () => removeSlot(name) }, '×')));
   }
-  body.append(h('div', { class: 'sec' }, h('h3', { text: 'Palette' }),
-    pal, h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn small', onclick: () => { let n = 1; while (S.cur.palette['c' + n]) n++; S.cur.palette['c' + n] = '#ffffff'; edited(); } }, 'Add color'))));
   // the group's shared colors: pull them in (same-named slots take the group's value, missing ones are added), or push these up
-  const g = groupOf(EID);
-  if (g) {
-    const gc = g.colors, n = Object.keys(gc).length;
-    const behind = Object.entries(gc).some(([k, v]) => S.cur.palette[k] !== v);
-    const same = !behind && Object.keys(S.cur.palette).length === n;
-    body.append(h('div', { class: 'sec' }, h('h3', { text: 'Colors of ' + g.name }),
-      n ? h('div', { class: 'gsw', style: 'gap:4px' }, Object.entries(gc).map(([k, v]) => h('span', { title: k + ' ' + v, style: 'background:' + v + ';width:22px;height:22px' }))) : null,
-      h('div', { class: 'row', style: 'margin-top:8px' },
-        n && behind ? h('button', { class: 'btn small primary', onclick: () => { Object.assign(S.cur.palette, gc); edited(); } }, 'Use the group colors') : null,
-        same ? null : h('button', { class: 'btn small', onclick: () => groupDoc(g, { colors: Object.assign({}, S.cur.palette) }).then(() => toast(g.name + ' now uses these colors')) }, n ? 'Make these the group colors' : 'Use these as the group colors'))));
-  }
+  const g = groupOf(EID), gc = g ? g.colors : {}, n = Object.keys(gc).length;
+  const behind = Object.entries(gc).some(([k, v]) => S.cur.palette[k] !== v);
+  const same = !behind && Object.keys(S.cur.palette).length === n;
+  body.append(h('div', { class: 'sec' }, pal,
+    h('div', { class: 'row', style: 'margin-top:8px' },
+      h('button', { class: 'btn small', onclick: () => { let n = 1; while (S.cur.palette['c' + n]) n++; S.cur.palette['c' + n] = '#ffffff'; edited(); } }, 'Add color'),
+      g && n && behind ? h('button', { class: 'btn small primary', onclick: () => { Object.assign(S.cur.palette, gc); edited(); } }, 'Use the group colors') : null,
+      g && !same ? h('button', { class: 'btn small', onclick: () => groupDoc(g, { colors: Object.assign({}, S.cur.palette) }).then(() => toast(g.name + ' now uses these colors')) }, n ? 'Make these the group colors' : 'Use these as the group colors') : null),
+    g && n ? h('div', { class: 'gsw', title: 'Colors of ' + g.name, style: 'gap:var(--gap);margin-top:8px' }, Object.entries(gc).map(([k, v]) => h('span', { title: k + ' ' + v, style: 'background:' + v + ';width:22px;height:22px' }))) : null));
 }
 function setSlot(name, val) {
   let v = String(val).trim(); if (!v.startsWith('#')) v = '#' + v;
@@ -1271,7 +1305,7 @@ function tabHistory(body) {
       details,
       h('div', { class: 'row' },
         isCur ? null : h('button', { class: 'btn small primary', onclick: () => { S.cur = FX.normalizeEffect(v.effect); if (S.sel && !layerById(S.sel)) S.sel = null; edited(); toast(`Now showing v${v.version}. Undo brings back what you had.`, { label: 'Undo', run: () => undo() }); } }, 'Go back to this'),
-        isCur ? null : h('button', { class: 'btn small', onclick: () => openCompare({ title: `v${v.version} and now`, viewOnly: true, options: [{ key: 'v' + v.version, label: v.message || ago(v.savedAt), effect: FX.normalizeEffect(v.effect) }, { key: 'Now', label: n ? 'your current edits' : 'v' + S.baseVersion, effect: FX.normalizeEffect(clean(S.cur)) }] }) }, 'Compare with now'),
+        isCur ? null : h('button', { class: 'btn small', onclick: () => openCompare({ title: `v${v.version} and current`, viewOnly: true, options: [{ key: 'v' + v.version, label: v.message || ago(v.savedAt), effect: FX.normalizeEffect(v.effect) }, { key: 'Now', label: n ? 'your current edits' : 'v' + S.baseVersion, effect: FX.normalizeEffect(clean(S.cur)) }] }) }, 'Compare with current'),
         h('button', { class: 'btn small ghost', onclick: e => { details.hidden = !details.hidden; e.currentTarget.textContent = details.hidden ? 'What changed' : 'Hide'; } }, 'What changed'))));
   });
 }
@@ -1331,7 +1365,7 @@ function versionThumb(v) {
 
 // --------------------------------------------------- compare (variant grid)
 function openCompare(cfg) {
-  closeOverlay(); closeComposer(); setPlaying(true); $('hlChip').hidden = true;
+  closeOverlay(); closeComposer(); setPlaying(true);
   S.lastCompare = cfg;
   const cells = cfg.options.map(o => ({ key: o.key, label: o.label, detail: o.detail, effect: o.effect, cache: { gen: 0, size: 64, groups: [], frames: [], sources: o.srcMap }, canvas: h('canvas', { width: 1, height: 1 }) }));
   const ov = { kind: 'compare', cfg, cells, selected: null };
@@ -1350,11 +1384,11 @@ function openCompare(cfg) {
   if (ref) grid.append(h('div', { class: 'cell refcell' }, h('img', { src: refUrl(ref), alt: refName(ref) }), h('div', { class: 'row' }, h('span', { class: 'k', style: 'color:var(--muted)', text: 'Ref' }), h('span', { class: 'cl', text: refName(ref) }))));
   const node = h('div', { class: 'overlay', role: 'dialog', 'aria-label': cfg.title },
     h('div', { class: 'ohead gut' }, h('h3', { text: cfg.title }), h('div', { class: 'spacer' }),
-      h('div', { class: 'row', style: 'gap:4px' },
-        h('button', { class: 'btn small playsync', style: 'min-width:56px', onclick: () => setPlaying(!S.playing) }, S.playing ? 'Pause' : 'Play'),
-        h('button', { class: 'ibtn', 'aria-label': 'Previous frame', onclick: () => { setPlaying(false); setFrame(S.frame - 1); } }, '◀'),
-        h('button', { class: 'ibtn', 'aria-label': 'Next frame', onclick: () => { setPlaying(false); setFrame(S.frame + 1); } }, '▶'),
-        h('select', { class: 'speedsync', 'aria-label': 'Playback speed', onchange: e => setSpeed(e.target.value) }, [2, 1, 0.5, 0.25].map(v => h('option', { value: v, selected: v === S.speed, text: 'Speed ' + (v === 0.5 ? '½' : v === 0.25 ? '¼' : v) + '×' })))),
+      h('div', { class: 'row', style: 'gap:var(--gap)' },
+        speedSeg(),
+        h('button', { class: 'ibtn', 'aria-label': 'Previous frame', title: 'Previous frame', onclick: () => { setPlaying(false); setFrame(S.frame - 1); } }, ico('prev')),
+        h('button', { class: 'ibtn playsync', 'aria-label': S.playing ? 'Pause' : 'Play', title: S.playing ? 'Pause' : 'Play', onclick: () => setPlaying(!S.playing) }, ico(S.playing ? 'pause' : 'play')),
+        h('button', { class: 'ibtn', 'aria-label': 'Next frame', title: 'Next frame', onclick: () => { setPlaying(false); setFrame(S.frame + 1); } }, ico('next'))),
       h('button', { class: 'btn ghost', onclick: closeOverlay }, 'Close'),
       cfg.question ? h('p', { text: cfg.question }) : null, cfg.extra || null),
     h('div', { class: 'obody gut' }, grid),
@@ -1403,21 +1437,6 @@ function openProposal(p) {
     options: (p.options || []).map(o => ({ key: o.key, label: o.label || '', effect: o.effect ? FX.normalizeEffect(o.effect) : FX.applyPatch(base, o.patch || {}) })),
   });
 }
-function openExplore(l, key) {
-  const spec = FX.TYPES[l.type].params.find(p => p.key === key), cur = l.params[key];
-  let values;
-  if (spec.type === 'ease') values = [...new Set([cur, 'linear', 'outQuad', 'outCubic', 'outExpo', 'outBack', 'inQuad', 'inOutSine'])].slice(0, 6);
-  else if (spec.type === 'color') values = Object.keys(S.cur.palette).slice(0, 6);
-  else {
-    const span = (spec.max - spec.min) * 0.2, lo = Math.max(spec.min, cur - span), hi = Math.min(spec.max, cur + span), st = spec.step || 1;
-    values = [...new Set([0, 1, 2, 3, 4, 5].map(i => +(Math.round((lo + ((hi - lo) * i) / 5) / st) * st).toFixed(4)))];
-  }
-  openCompare({
-    title: `${l.label}: ${spec.label}`, question: 'Pick the value that looks closest.',
-    options: values.map((v, i) => ({ key: 'ABCDEF'[i], label: String(v) + (v === cur ? ' (current)' : ''), effect: FX.applyPatch(S.cur, { [`${l.id}.${key}`]: v }) })),
-  });
-}
-
 // ------------------------------------------------------ reference picker
 function openRef(r) {
   closeOverlay(); closeComposer();
@@ -1456,7 +1475,7 @@ function closeOverlay() {
   if (!S.overlay) return;
   S.overlay.node.remove(); S.overlay = null;
   if (S.cur && S.frame >= S.cur.canvas.frames) S.frame %= S.cur.canvas.frames;
-  renderChoiceBar(); refreshHighlight(); draw();
+  renderChoiceBar(); draw();
 }
 
 // --------------------------------------------------- Ask (in-page)
@@ -1655,7 +1674,7 @@ function askPrompt(ask, cx, kind) {
     kind === 'build' ? 'This is the careful pass on this request' + (tried ? ' (a quick try gave ' + tried + ', which the artist did not take)' : '') + '. Take the steps you need, but show a first draft early and a fresh one every few steps: preview every option, look at it, and fix what is wrong before the final answer. Give one to three options; one excellent option beats three weak ones.'
       : 'Give three different ways to do it, from conservative to bold.',
     'You may change parameters, add layers of any type above (e.g. sparks with negative gravity for rising particles), remove layers, and reorder them (e.g. move a layer to the bottom to make it a background). Layers can be confined to an area and gpu layers wrapped around a circle. When no layer type draws the shape or motion asked for, write a custom shader layer (type "shader", rules above): that is how new looks get made here, so do it rather than settle for a weak approximation; name its sliders in params.names.',
-    'Decide first, before any preview: can this be done with the layer types above or a custom shader? Anything 3D or seen from an angle (rotate, tilt, isometric, top-down) is a custom shader using its camera (see its rules): the view is a different projection of the thing, never a squash of a flat picture. If the current layers draw the thing flat with no camera, rebuild it with the camera, or say it cannot be done as a small change. When it cannot be done, or the ask is ambiguous in a way that changes the result (isometric or top-down; one object or the whole scene), answer at once without previewing anything: "options": [] and either "cannot" (one sentence naming the missing capability) or "question": {"text": "one short question", "choices": ["2 to 4 short answers"]}. Ask only when you cannot reasonably choose, and only once.',
+    'Decide first, before any preview: can this be done with the layer types above or a custom shader? Anything 3D or seen from an angle (rotate, tilt, isometric, top-down) is a custom shader with its Camera switched on (params.camera = 1; see its rules): the view is a different projection of the thing, never a squash of a flat picture. If the current layers draw the thing flat with no camera, rebuild it with the camera, or say it cannot be done as a small change. When it cannot be done, or the ask is ambiguous in a way that changes the result (isometric or top-down; one object or the whole scene), answer at once without previewing anything: "options": [] and either "cannot" (one sentence naming the missing capability) or "question": {"text": "one short question", "choices": ["2 to 4 short answers"]}. Ask only when you cannot reasonably choose, and only once.',
     cx.asked ? 'You already asked the artist: ' + cx.asked + ' Do not ask again; give options.' : '',
     'Only if even a custom shader cannot deliver it (it would need to distort the layers below it, a model loaded from a file, or sound), also fill "cannot" with one sentence naming the missing capability so a developer can build it; still give your best approximations as options.',
     cx.tools ? 'You have tools. preview_option applies an option exactly as the page will, renders it, and tells you what changed, what was ignored and why, shader compile errors, brightness maps of four frames, and any seams. Call it for each of your options (in one round), check the result does what the artist asked, fix what is wrong (preview again if needed), then answer. Never answer with an option you have not previewed. Every preview that works is shown to the artist at once as a draft, so work in drafts: preview a simple first option within your first two tool calls instead of thinking at length first, then improve it; after about five calls answer with the best you have rather than starting over. look_closer returns the exact pixels of a small area of one frame and which layer draws each: use it to check a seam, a note or a detail.' +
@@ -2245,12 +2264,14 @@ async function recordVideo() {
   catch (err) { if (err.code !== 'declined') toast('Download failed: ' + (err.code || err.message)); }
 }
 // -------------------------------------------------------------- controls
+$('prevBtn').append(ico('prev')); $('nextBtn').append(ico('next')); setPlaying(S.playing);
 $('playBtn').onclick = () => setPlaying(!S.playing);
 $('prevBtn').onclick = () => { setPlaying(false); setFrame(S.frame - 1); };
 $('nextBtn').onclick = () => { setPlaying(false); setFrame(S.frame + 1); };
 $('scrub').addEventListener('input', e => { setPlaying(false); setFrame(+e.target.value); });
-$('speed').onchange = e => setSpeed(e.target.value);
+$('speed').replaceWith(speedSeg());
 $('rerollBtn').onclick = () => { if (!S.cur) return; S.cur.seed = Math.floor(Math.random() * 9999) + 1; edited(); };
+$('engBtn').onclick = downloadEngines; $('videoBtn').onclick = recordVideo;
 $('actualBtn').onclick = () => { S.actual = !S.actual; $('actualBtn').setAttribute('aria-pressed', String(S.actual)); layoutStage(); };
 // On narrow screens the pinned preview steps aside while you type, and sheets ride above the keyboard.
 const TYPING = 'input:not([type]), input[type="text"], input[type="number"], textarea';
@@ -2356,7 +2377,7 @@ async function copyEffect(x) {
 }
 function openGallery(o) {
   o = o || {};
-  closeOverlay(); closeComposer(); $('hlChip').hidden = true;
+  closeOverlay(); closeComposer();
   const ov = { kind: 'gallery' };
   const body = h('div', { class: 'obody gut gal' });
   const curName = () => ((S.cur && S.cur.name) || EID).slice(0, 24);
@@ -2384,8 +2405,8 @@ function openGallery(o) {
   const gDir = h('textarea', { class: 'tin', rows: 3, 'aria-label': 'The group\'s direction', placeholder: 'The look they share: pixel or smooth, palette, shapes, timing. "chunky pixel art, warm embers on deep blue, snappy hits with a 2-frame windup, round puffs"' });
   const gCols = h('input', { type: 'checkbox', checked: true }), gJoin = h('input', { type: 'checkbox', checked: true });
   const groupPanel = () => h('div', { class: 'gnew' }, gName, gDir,
-    HASH[0] && S.cur ? h('label', { class: 'row muted', style: 'gap:6px' }, gCols, 'Start with the colors of ' + curName()) : null,
-    HASH[0] && S.cur && !groupOf(EID) ? h('label', { class: 'row muted', style: 'gap:6px' }, gJoin, 'Put ' + curName() + ' in it') : null,
+    HASH[0] && S.cur ? h('label', { class: 'row muted', style: 'gap:var(--gap)' }, gCols, 'Start with the colors of ' + curName()) : null,
+    HASH[0] && S.cur && !groupOf(EID) ? h('label', { class: 'row muted', style: 'gap:var(--gap)' }, gJoin, 'Put ' + curName() + ' in it') : null,
     h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: async e => {
       if (!gName.value.trim()) { gName.focus(); return; }
       e.target.disabled = true;
@@ -2417,7 +2438,7 @@ function openGallery(o) {
   };
   const editPanel = g => {
     const cols = h('div', { class: 'gcols' });
-    for (const [k, v] of Object.entries(g.colors)) cols.append(h('span', { class: 'row', style: 'gap:2px' },
+    for (const [k, v] of Object.entries(g.colors)) cols.append(h('span', { class: 'row', style: 'gap:var(--gap)' },
       h('input', { type: 'color', class: 'swatch', value: /^#[0-9a-f]{6}$/i.test(v) ? v : '#ff00ff', 'aria-label': k + ' color', title: k, onchange: e => groupDoc(g, { colors: Object.assign({}, g.colors, { [k]: e.target.value.toLowerCase() }) }) }),
       h('button', { class: 'ibtn', 'aria-label': 'Remove ' + k, onclick: () => { const c = Object.assign({}, g.colors); delete c[k]; groupDoc(g, { colors: c }); } }, '×')));
     return h('div', { class: 'gnew' },
@@ -2707,7 +2728,7 @@ async function loadEffect(id, ask) {
     base: null, baseVersion: 0, baseMeta: null, cur: null, sel: null, frame: 0, muted: new Set(), solo: null, metrics: null,
     notes: [], proposals: [], refs: [], versions: [], rounds: [], draft: null, draftKey: '', saveState: '', remotePending: null,
     propsLoaded: false, itemsLoaded: false, sources: {}, sourceItems: [], groupItem: null, indexCreated: null, allIds: [],
-    lastCompare: null, deleting: false, sentAt: null, hlMasks: {}, hlFor: null,
+    lastCompare: null, deleting: false, sentAt: null,
   });
   if (S.bg === 'ref') { S.bg = 'dark'; S.bgRef = null; S.bgImg = null; }
   if (S.sideRef) { S.sideRef = null; $('refSide').hidden = true; }

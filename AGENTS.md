@@ -109,36 +109,39 @@ the engines). It catches regressions that single-effect checks miss.
   offers to bring those back). Thumbnails are 8-frame strips from `FX.thumbStrip`: shipped effects
   carry theirs in `templates.json`; a saved effect's lives on its index doc (`thumb: {url, n, dur,
   key}`), rendered by the page (the open effect when the gallery opens after edits, others once). The first autosave writes the index doc, so an
-  edited effect is always listed. **Groups** (gallery **New group**; any card's **Group**; the Effect panel's Group
+  edited effect is always listed. **Groups** (gallery **New group**; any card's **Group**; the Setup panel's Group
   row) are sets of effects that belong together (one game's hits, pickups, explosions): `groups/<gid>` =
   `{kind: 'group', name, direction, colors, createdAt, t}`, membership is `group: <gid>` on the effect's
   index doc (one group per effect; a shipped effect gets an index doc when it joins). The gallery shows each
   group as a section (name, colors, direction, its effects, **New effect** in it), then "Not in a group". A
   new effect in a group starts with the group's colors and the canvas of its newest effect; every Ask on a
   member gets the direction, the colors and an image of the other members (4 frames of each thumbnail);
-  the Colors tab offers "Use the group colors" / "Make these the group colors". The open member keeps a
+  the Palette tab offers "Use the group colors" / "Make these the group colors". The open member keeps a
   copy in its items (doc `group`: `{gid, name, direction, colors, members: [{id, name}]}`) so a round's dump
   has it and `round.mjs inspect` prints a GROUP line: keep new versions true to the direction and colors,
-  and look at the other members (their items, or the thumbnails on their index docs) when matching. Layout is built for the narrow side panel: the
-  preview stays pinned while controls scroll, and all five tabs (Edit, Colors, Choices,
+  and look at the other members (their items, or the thumbnails on their index docs) when matching. Layout is built for the narrow side panel (side by side, the divider between preview and panel drags or
+  takes the arrow keys, 340 px up to the window minus 380, kept in `haifx.panelW`; double-click resets; no gap
+  or padding in the UI is under `--gap`, 0.5rem): the
+  preview stays pinned while controls scroll, and all five tabs (Edit, Palette, Choices,
   Images, History) fit without scrolling sideways. There is no Notes tab: a note is a pin on the
   preview (click the preview to pin one; pins show near their frame, dots on the timeline mark them),
   and clicking a pin opens it in place with the agent's reply, **Mark resolved**/**Reopen** and **Delete**
   (status `dismissed`). The latest round's `reply.message` shows at the top of History.
-  Artist-facing rules (from the artist): American spelling ("color"); no measurement UI (metrics,
+  Artist-facing rules (from the artist): American spelling ("color"); every button, select and text/number box has
+  one height (`--ctl` in the Studio's CSS; new controls use it, not their own padding); no measurement UI (metrics,
   checks and budgets are for the model: Ask's prompt, rounds, tools); nothing is lost by navigating
-  (autosave) and deleting is the way out. Edit tab: a folded **Effect** panel (name, group, **Style** Smooth/Pixel
+  (autosave) and deleting is the way out. Edit tab: a folded **Setup** panel (name, group, **Style** Smooth/Pixel
   with one **Size** row for that style, frames, frame rate, **Plays** once/loops, tiles; Pixel colors and
-  Edge cutoff only in Pixel style; downloads), then layers. `canvas.dither` has no control (on by
+  Edge cutoff only in Pixel style), then layers. The downloads (**Download for Godot, Defold + other engines**, **Preview video**) sit in the bar under the preview, after **Actual size**. `canvas.dither` has no control (on by
   default; the agent may set it); the seed is the **Reroll** button under the preview (an undoable edit). Style is part of the effect (an edit), not a
   view option; the preview enlarges Smooth effects smoothly and Pixel effects with hard pixel edges, always
   replays, and is either fitted to the space or **Actual size** (one effect pixel per screen pixel). Deleting an effect (in the
-  Gallery) removes every item plus the index doc. Selecting a layer **highlights** its pixels on the stage (the effect is also
-  rendered without that layer; what differs on screen is the layer's part), and blends are named
+  Gallery) removes every item plus the index doc. Each layer row has a drag handle (reorder) and **Show** / **Solo**
+  switches (preview only, never saved); blends are named
   for what they do: **glow** (`add`), **paint** (`normal`), **rework** (`replace`). **Undo/redo**
   (header, Ctrl+Z / Ctrl+Shift+Z): every committed edit is a step, 60 kept per visit. **History**:
   Now (edits on top of the version, discard), Recent edits (undo to any step), then every version
-  with a four-frame strip, "Go back to this" (undoable) and "Compare with now" (view only:
+  with a four-frame strip, "Go back to this" (undoable) and "Compare with current" (view only:
   `openCompare({viewOnly: true})` has no pick). Compare views have play/pause, frame steps and speed, and play to the last frame of the longest option (a shorter option that plays once shows nothing after its end, as in the game; a looping one wraps).
 - **Studio database**: ONE collection per effect, `effects/<id>/items`, one document per item; on disk
   `<data>/effects/<id>/items/<doc>.json` (index docs `<data>/effects/<id>.json`, groups
@@ -178,11 +181,13 @@ the engines). It catches regressions that single-effect checks miss.
   without a new type: Ask writes them, the Studio compiles them (`FXGPU.check`) and asks once more
   with the compiler's errors, and they export like any GPU layer. The catalog prints their rules.
   Verify one with `fx.mjs runtime` before shipping: Godot is stricter than WebGL.
-  **Camera** (3D, or any view from an angle): the layer has Turn (`camYaw`), Tilt (`camPitch`), Spin
-  (`camSpin`, whole turns over the effect), Zoom and Pan sliders (shown once the code uses `camOrigin`,
-  `camDir`, `camProject`, `camBasis`, `sdBox3` or `sdCylY`; orthographic: 45 + 35.264 is isometric, 26.565
-  is pixel-art 2:1). They are ordinary uniforms, so the artist turns them in the Studio and a game can set
-  them live. `fx/iso-block` is the worked example (ray-marched SDFs); a 3D look is a camera on a 3D shape,
+  **Camera** (3D, or any view from an angle): a custom shader layer has a **Camera** switch (`camera`: 0 Off,
+  1 On; never inferred from the code). Whenever the artist asks for a camera, 3D, a turn/tilt/spin/zoom,
+  isometric or top-down, set `camera: 1` on the shader layer. On, it shows Turn (`camYaw`), Tilt (`camPitch`),
+  Spin (`camSpin`, turns over the effect, to hundredths; whole numbers loop exactly), Zoom and Pan sliders (orthographic: 45 + 35.264 is isometric,
+  26.565 is pixel-art 2:1); Off, those sliders are hidden and render as neutral (turn 0, tilt 0, zoom 1). They
+  are ordinary uniforms, so the artist turns them in the Studio and a game can set them live.
+  `fx/iso-block` is the worked example (ray-marched SDFs); a 3D look is a camera on a 3D shape,
   never a squash of a flat picture.
   **Palette cycle** (`cycle`) flows colors through a ramp of palette slots (`c0..c15`, first `count`):
   from a sprite drawn in ramp colors (others stay as drawn), from a still of the layers below frozen
@@ -201,7 +206,7 @@ the engines). It catches regressions that single-effect checks miss.
 - **Effects and templates**: the Studio lists `effects/<id>` index docs and starts new effects from
   `studio/templates.json` (built from `fx/*/effect.json` and `fx/_sprites/*.png` by
   `node tools/templates.mjs`, which also renders every template with checks into `build/templates.png`).
-- **Pixel mode colors** (`canvas.pixelColors`, Effect panel "Pixel colors"): `drawn` (default) locks to the
+- **Pixel mode colors** (`canvas.pixelColors`, Setup panel "Pixel colors"): `drawn` (default) locks to the
   named palette + hex colors set on layers + the colors drawn in the effect's sprites (all of them, or a
   median-cut 32 for HD sprites); `palette` = named palette only; `free` = no lock. Matching is perceptual
   (OKLab, hue weighted), and with `dither` on (default; no Studio control), tones between two colors (a flash fading, light falloff)

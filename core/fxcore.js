@@ -267,10 +267,10 @@
       const T = TYPES[l.type];
       if (!T) return { id: l.id, type: l.type, label: l.label || l.type, blend: l.blend || 'normal', enabled: l.enabled !== false, params: Object.assign({}, l.params) };
       const params = {};
-      for (const p of T.params) params[p.key] = l.params && l.params[p.key] !== undefined ? l.params[p.key] : p.def;
+      for (const p of T.params) params[p.key] = l.params && l.params[p.key] !== undefined && !(p.cam && !+params.camera) ? l.params[p.key] : p.def; // camera sliders count only while the layer's Camera is On
       return { id: l.id, type: l.type, label: l.label || T.label, blend: l.blend || T.blend, enabled: l.enabled !== false, params };
     });
-    // A color param naming a palette entry that doesn't exist gets one (editable in Colors), never magenta.
+    // A color param naming a palette entry that doesn't exist gets one (editable in Palette), never magenta.
     for (const l of e.layers) {
       const T = TYPES[l.type]; if (!T) continue;
       for (const p of T.params) {
