@@ -257,6 +257,9 @@
     return T && T.params.find(p => p.key === key);
   }
 
+  // Does this layer's code use the effect's camera? (a custom shader that calls camOrigin, camDir, camBasis or camProject)
+  const usesCamera = l => { const T = l && TYPES[l.type]; return !!(T && T.usesCamera && T.usesCamera(l.params)); };
+
   // Fill in defaults and coerce; never mutates the input.
   function normalizeEffect(input) {
     const e = JSON.parse(JSON.stringify(input || {}));
@@ -267,9 +270,17 @@
       const T = TYPES[l.type];
       if (!T) return { id: l.id, type: l.type, label: l.label || l.type, blend: l.blend || 'normal', enabled: l.enabled !== false, params: Object.assign({}, l.params) };
       const params = {};
-      for (const p of T.params) params[p.key] = l.params && l.params[p.key] !== undefined && !(p.cam && !+params.camera) ? l.params[p.key] : p.def; // camera sliders count only while the layer's Camera is On
+      for (const p of T.params) params[p.key] = l.params && l.params[p.key] !== undefined ? l.params[p.key] : p.def;
+      if (!(T.usesCamera && T.usesCamera(params))) for (const p of T.params) if (p.cam) params[p.key] = p.def; // camera values count only for a layer whose code uses the camera
       return { id: l.id, type: l.type, label: l.label || T.label, blend: l.blend || T.blend, enabled: l.enabled !== false, params };
     });
+    // ONE camera for the effect (canvas.camYaw…, the sliders under the preview), seen by every layer whose code uses it.
+    // Older effects kept the values on the layer: the first camera layer's seed the canvas until the artist sets them.
+    const cams = e.layers.filter(usesCamera);
+    for (const l of cams) for (const p of TYPES[l.type].params) if (p.cam) {
+      if (e.canvas[p.key] === undefined) e.canvas[p.key] = cams[0].params[p.key];
+      l.params[p.key] = e.canvas[p.key];
+    }
     // A color param naming a palette entry that doesn't exist gets one (editable in Palette), never magenta.
     for (const l of e.layers) {
       const T = TYPES[l.type]; if (!T) continue;
@@ -1195,7 +1206,7 @@
     for (const [name, T] of Object.entries(TYPES)) {
       if (only && !only.includes(name)) continue;
       const ramp = T.params.filter(p => p.ramp);
-      const ps = T.params.filter(p => !p.common && !p.ramp).map(p => {
+      const ps = T.params.filter(p => !p.common && !p.ramp && !p.cam).map(p => {
         if (p.type === 'color') return `${p.key}=@${p.def}`;
         if (p.type === 'ease') return `${p.key}=${p.def}~ease`;
         if (p.type === 'choice') return `${p.key}=${p.def}{${(p.options || []).map((o, i) => i + ':' + o).join('|')}}`;
@@ -1218,7 +1229,8 @@
   function diff(aIn, bIn) {
     const a = normalizeEffect(aIn), b = normalizeEffect(bIn), out = [];
     const cmp = (path, x, y) => { if (JSON.stringify(x) !== JSON.stringify(y)) out.push({ path, from: x, to: y }); };
-    for (const k of new Set([...Object.keys(a.canvas), ...Object.keys(b.canvas)])) cmp('canvas.' + k, a.canvas[k], b.canvas[k]);
+    const camDef = k => { const sp = paramSpec('shader', k); return sp && sp.cam ? sp.def : undefined; }; // an effect without a camera reads as the neutral one
+    for (const k of new Set([...Object.keys(a.canvas), ...Object.keys(b.canvas)])) cmp('canvas.' + k, a.canvas[k] ?? camDef(k), b.canvas[k] ?? camDef(k));
     for (const k of new Set([...Object.keys(a.palette), ...Object.keys(b.palette)])) cmp('palette.' + k, a.palette[k], b.palette[k]);
     cmp('seed', a.seed, b.seed);
     const ids = new Set([...a.layers.map(l => l.id), ...b.layers.map(l => l.id)]);
@@ -1229,7 +1241,7 @@
       cmp(id + '.enabled', la.enabled, lb.enabled);
       cmp(id + '.blend', la.blend, lb.blend);
       cmp(id + '.label', la.label, lb.label);
-      for (const k of Object.keys(lb.params)) cmp(id + '.' + k, la.params[k], lb.params[k]);
+      for (const k of Object.keys(lb.params)) { const sp = paramSpec(lb.type, k); if (!(sp && sp.cam)) cmp(id + '.' + k, la.params[k], lb.params[k]); }
     }
     const order = l => l.layers.map(x => x.id).join(',');
     if (order(a) !== order(b) && a.layers.length === b.layers.length) out.push({ path: 'layer order', from: order(a), to: order(b) });
@@ -1246,14 +1258,15 @@
       else {
         const l = e.layers.find(x => x.id === head);
         if (!l) continue;
-        if (key === 'enabled' || key === 'blend' || key === 'label') l[key] = val; else l.params[key] = val;
+        const sp = paramSpec(l.type, key);
+        if (key === 'enabled' || key === 'blend' || key === 'label') l[key] = val; else if (sp && sp.cam) e.canvas[key] = val; else l.params[key] = val;
       }
     }
     return e;
   }
 
   return {
-    EASE, TYPES, ease, paramSpec, normalizeEffect, findSeams, registerType, evaluate, catalog, renderLayers, renderFrame, thumbStrip, flatten, exportPasses, passGroups, renderPassFrame,
+    EASE, TYPES, ease, paramSpec, usesCamera, normalizeEffect, findSeams, registerType, evaluate, catalog, renderLayers, renderFrame, thumbStrip, flatten, exportPasses, passGroups, renderPassFrame,
     attribute, measure, evaluateChecks, metricValue, describeImage, compareDescriptors, diff, applyPatch, hexToRgb, rgbToHex, lum,
   };
 });

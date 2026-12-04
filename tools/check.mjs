@@ -32,10 +32,10 @@ if (!fast) {
   const pal = { white: '#ffffff', arc: '#7fd4ff', trace: '#7dffb2', traceGlow: '#1fbf6a', deep: '#0b3d5c', shallow: '#1f7fa3', caustic: '#9fe8ff', foam: '#e8fbff', cloud: '#f4f6fb', cloudShadow: '#8a95b3', metal: '#c49a5a', metalDark: '#4a3a26', metalLight: '#fff1c9', ink: '#1a1420', rust: '#8a3b17', grime: '#2b2118', moss: '#4f6b2a', ambient: '#3a4a7a', torch: '#ffb35c', cool: '#7fb4ff', sky: '#8090b0', stone: '#3a3440', hot: '#ffcf5c' };
   const plain = Object.keys(GPU.TYPES).filter(t => !GPU.TYPES[t].readsBelow);
   const needsSprite = t => GPU.TYPES[t].params.some(p => p.type === 'source');
-  const iso = JSON.parse(fs.readFileSync(path.join(ROOT, 'fx/iso-block/effect.json'), 'utf8')).layers[0];
-  const A = { id: 'check-all', name: 'check all', seed: 3, canvas: { frames: 6, loop: true }, palette: pal,
+  const isoFx = JSON.parse(fs.readFileSync(path.join(ROOT, 'fx/iso-block/effect.json'), 'utf8')), iso = isoFx.layers[0];
+  const A = { id: 'check-all', name: 'check all', seed: 3, canvas: Object.assign({ frames: 6, loop: true }, isoFx.canvas, { frames: 6, camZoom: 0.5, camPanX: 0.3, camPanY: -0.2 }), palette: pal,
     layers: plain.map((t, i) => L(`${t}`, t, Object.assign(needsSprite(t) ? { source: i % 2 ? 'slime' : 'crate', scale: 0.35, offsetX: ((i % 4) - 1.5) * 0.45, offsetY: (Math.floor(i / 4) - 1) * 0.55 } : {}, t === 'water' || t === 'clouds' ? { opacity: 0.35 } : {}))).concat([L('ring', 'waveform', { mode: 5, wrap: 1, wrapRadius: 0.5, wrapWidth: 0.3, wrapSpin: 1, areaLeft: -0.8, areaSoft: 0.05 }),
-      L('iso', 'shader', Object.assign({}, iso.params, { camZoom: 0.5, camPanX: 0.3, camPanY: -0.2 }))]) }; // a camera shader (turn, tilt, spin, zoom, pan) live in both engines
+      L('iso', 'shader', iso.params)]) }; // a camera shader (the canvas camera: turn, tilt, spin, zoom, pan) live in both engines
   const B = { id: 'check-below', name: 'check below', seed: 3, canvas: { frames: 6, loop: true }, palette: pal,
     layers: [L('crate', 'sprite', { source: 'crate', scale: 0.5 }), ...Object.keys(GPU.TYPES).filter(t => GPU.TYPES[t].readsBelow).map(t => L(t, t, t === 'pathlight' ? { samples: 12, steps: 16 } : {}))] };
   // palette cycling: a still frozen from the layers below (exported as one image) and a sprite drawn in ramp colors

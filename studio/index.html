@@ -121,6 +121,12 @@ select.tin { padding: 3px var(--gap); }
 .chip { border: 1px solid var(--line-2); background: var(--panel-2); border-radius: 999px; padding: 2px var(--gap); font-size: 12px; color: var(--muted); }
 .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 
+.cambar { display: grid; grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr)); gap: var(--gap) 10px; padding: calc(var(--gap) + var(--padY)) 12px; background: var(--panel); border-top: 1px solid var(--line); }
+.cambar[hidden] { display: none; }
+.cam { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr) 4.5rem; gap: var(--gap); align-items: center; }
+.cam label { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: none; }
+.cam label.changed { color: var(--warn); }
+.cam input[type="range"] { width: 100%; accent-color: var(--accent); min-width: 0; }
 .transport, .viewbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap) 10px; padding: calc(var(--gap) + var(--padY)) 12px; background: var(--panel); border-top: 1px solid var(--line); }
 .scrubwrap { position: relative; flex: 1 1 140px; min-width: 100px; display: flex; align-items: center; }
 .scrubwrap input[type="range"] { width: 100%; height: 18px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; }
@@ -205,7 +211,7 @@ select.tin { padding: 3px var(--gap); }
 .tin.code { width: 100%; font: 12px/1.45 var(--f-mono); white-space: pre; overflow: auto; resize: vertical; tab-size: 2; }
 .codeerr { color: var(--bad); font: 12px var(--f-mono); white-space: pre-wrap; flex: 1 1 200px; }
 .param input[type="range"] { width: 100%; accent-color: var(--accent); min-width: 0; }
-.param .num { width: 100%; text-align: right; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 2px var(--gap); font: 12px var(--f-mono); }
+.param .num, .cam .num { width: 100%; text-align: right; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 2px var(--gap); font: 12px var(--f-mono); }
 .param .wide { grid-column: 2 / 4; display: flex; gap: var(--gap); align-items: center; min-width: 0; }
 .param .wide select { flex: 1; min-width: 0; }
 .help { grid-column: 1 / -1; color: var(--faint); font-size: 11px; margin-top: -2px; }
@@ -288,8 +294,18 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
 .ofoot { border-top: 1px solid var(--line); padding-bottom: calc(10px + var(--padY) + env(safe-area-inset-bottom, 0px)); }
 .ohead h3 { margin: 0; font-size: 15px; }
 .ohead p { margin: 0; color: var(--muted); flex-basis: 100%; max-width: 80ch; }
-.obody { flex: 1; overflow: auto; padding-block: calc(14px + var(--padY)); }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 220px), 1fr)); gap: 12px; }
+.obody { flex: 1; overflow: auto; scrollbar-gutter: stable; padding-block: calc(14px + var(--padY)); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 220px), 1fr)); gap: 12px; justify-content: center; }
+.ohead input[type="range"] { width: 8rem; accent-color: var(--accent); }
+.cell[hidden] { display: none; }
+.cell.orbit { touch-action: pan-y; }
+.cell.orbit canvas { cursor: grab; }
+.cell.orbit:active canvas { cursor: grabbing; }
+.ohead .scrubwrap { flex: none; width: 12rem; }
+.ohead .scrubwrap input[type="range"] { width: 100%; }
+.ohead .oplay { flex-wrap: nowrap; }
+@media (max-width: 700px) { .ohead .oplay { flex-wrap: wrap; } }
+.seg.view button + button { border-left: 1px solid var(--line-2); }
 .cell { background: var(--panel); border: 2px solid var(--line); border-radius: 8px; padding: calc(var(--gap) + var(--padY)) var(--gap); display: flex; flex-direction: column; gap: var(--gap); text-align: left; min-width: 0; }
 .cell[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .cell.refcell { cursor: default; border-style: dashed; }
@@ -314,13 +330,13 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
   .mark { display: none; }
   .hide-sm { display: none !important; }
   .stagebox { height: min(34vh, 100vw) !important; padding: var(--gap); }
-  .transport, .viewbar { padding: calc(var(--gap) + var(--padY)) 10px; }
+  .transport, .viewbar, .cambar { padding: calc(var(--gap) + var(--padY)) 10px; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
 /* ---------- one control height (last, so it wins): buttons, selects, text and number boxes, switches, handles */
-.btn, input.tin, select.tin, .viewbar select, .transport select, .param .num, .seg, .ibtn, .tgl, .grip, input[type="color"].swatch, button.swatch, .lrow .name, .fxname { box-sizing: border-box; height: var(--ctl); }
+.btn, input.tin, select.tin, .viewbar select, .transport select, .param .num, .cam .num, .seg, .ibtn, .tgl, .grip, input[type="color"].swatch, button.swatch, .lrow .name, .fxname { box-sizing: border-box; height: var(--ctl); }
 .btn { display: inline-flex; align-items: center; justify-content: center; }
-.btn, input.tin, select.tin, .viewbar select, .transport select, .param .num, .lrow .name { padding-block: 0; }
+.btn, input.tin, select.tin, .viewbar select, .transport select, .param .num, .cam .num, .lrow .name { padding-block: 0; }
 .ibtn { width: var(--ctl); }
 .tgl::before { top: calc(50% - 7px); } .tgl::after { top: calc(50% - 4px); }
 </style>
@@ -352,6 +368,7 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
           <figcaption class="lbl"><span id="refSideText">Reference</span><button class="x" id="refSideX" aria-label="Hide reference">×</button></figcaption>
         </figure>
       </div>
+      <div class="cambar" id="camBar" role="group" aria-label="Camera" title="The camera for every layer that uses it. Double-click a name to reset it." hidden></div>
       <div class="transport">
         <div id="speed"></div>
         <button class="ibtn" id="prevBtn" aria-label="Previous frame" title="Previous frame"></button>
@@ -502,7 +519,7 @@ function renderFrames(effect, target, onDone) {
         c.getContext('2d').putImageData(new ImageData(img, size, size), 0, 0);
         return { canvas: c, blend: groups[i].blend };
       });
-      if (target === S.cache && f === S.frame) draw();
+      if (f === S.frame) { if (target === S.cache) draw(); else if (target.onFrame) target.onFrame(); }
     }
     if (k < order.length) setTimeout(step, 0);
     else { target.doneGen = gen; if (onDone) onDone(); }
@@ -810,6 +827,7 @@ function renderTabs() {
   // An effect with sprites is not set until they decode (startEffect draws the tabs then); listeners
   // that fire before that (database, groups, effects) have nothing to draw yet.
   if (!S.cur) return;
+  updateCamBar();
   const pend = openProposals().length;
   $('cCount').textContent = pend; $('cCount').className = 'count' + (pend ? ' hot' : '');
   renderChoiceBar();
@@ -956,7 +974,7 @@ function tabEdit(body) {
   const groups = {};
   for (const p of T.params) (groups[p.group] = groups[p.group] || []).push(p);
   // settings that only apply to some choices (a cycle's sprite vs pattern) show only when they apply
-  const applies = sp => !(sp.when && !Object.entries(sp.when).every(([k, vals]) => vals.includes(Math.round(+l.params[k]))))
+  const applies = sp => !sp.cam && !(sp.when && !Object.entries(sp.when).every(([k, vals]) => vals.includes(Math.round(+l.params[k]))))
     && !(sp.ramp && +sp.key.slice(1) >= Math.round(+l.params.count || 0));
   for (const [g, specs0] of Object.entries(groups)) {
     const specs = specs0.filter(applies);
@@ -995,6 +1013,35 @@ function rampTools(l) {
   };
   return h('div', {}, strip, h('div', { class: 'row', style: 'margin:var(--gap) 0' }, a, h('span', { class: 'muted', text: '→' }), b, steps,
     h('label', { class: 'row muted', style: 'gap:var(--gap)' }, back, 'and back'), h('button', { class: 'btn small', onclick: build }, 'Build ramp')));
+}
+// The effect's ONE camera: sliders under the preview, shown while any layer's code uses the camera. Its values are canvas.camYaw…
+// (normalizeEffect hands them to every camera layer). Built on first use from the shader type's camera params.
+const hasCam = e => e.layers.some(FX.usesCamera);
+// One set of camera sliders in `host`: put(key, v) stores, live() runs while dragging, done() once a change is final.
+// Returns refresh(canvas, baseCanvas) to show values (a name turns amber when it differs from the base).
+function camSliders(host, put, live, done) {
+  const ctl = FX.TYPES.shader.params.filter(q => q.cam).map(p => {
+    const label = h('label', { text: p.label, title: p.help || p.label, ondblclick: () => { put(p.key, p.def); live(); done(); } });
+    const range = h('input', { type: 'range', min: p.min, max: p.max, step: p.step, 'aria-label': p.label });
+    const num = h('input', { class: 'num', type: 'number', min: p.min, max: p.max, step: p.step, 'aria-label': p.label + ' value' });
+    range.addEventListener('input', () => { num.value = fmt(+range.value, p.step); put(p.key, +range.value); live(); });
+    range.addEventListener('change', done);
+    num.addEventListener('change', () => { put(p.key, Math.min(p.max, Math.max(p.min, +num.value || 0))); live(); done(); });
+    host.append(h('div', { class: 'cam' }, label, range, num));
+    return { p, range, num, label };
+  });
+  return (c, b) => { for (const { p, range, num, label } of ctl) {
+    range.value = c[p.key]; num.value = fmt(c[p.key], p.step);
+    label.classList.toggle('changed', b[p.key] !== undefined && b[p.key] !== c[p.key]);
+  } };
+}
+let camSet;
+function updateCamBar() {
+  const on = hasCam(S.cur);
+  $('camBar').hidden = !on;
+  if (!on) return;
+  camSet = camSet || camSliders($('camBar'), (k, v) => { S.cur.canvas[k] = v; }, rerender, edited);
+  camSet(FX.normalizeEffect(S.cur).canvas, S.base ? FX.normalizeEffect(S.base).canvas : {});
 }
 function effectSettings(body) {
   const c = S.cur.canvas, b = S.base ? FX.normalizeEffect(S.base).canvas : {};
@@ -1321,6 +1368,7 @@ function changeText(c, eff) {
   if (head === 'canvas' && key === 'loop') return `Plays: ${c.from ? 'loops' : 'once'} → ${c.to ? 'loops' : 'once'}`;
   let what = c.path;
   if (head === 'palette') what = 'Color ' + key;
+  else if (head === 'canvas' && FX.paramSpec('shader', key) && FX.paramSpec('shader', key).cam) what = 'Camera · ' + FX.paramSpec('shader', key).label;
   else if (head === 'canvas') what = ({ frames: 'Frames', fps: 'Frame rate', size: 'Size (Smooth)', pixelSize: 'Size (Pixel)', mode: 'Style', loop: 'Plays', tile: 'Tiles', alphaCut: 'Edge cutoff', dither: 'Dither', pixelColors: 'Pixel colors' })[key] || key;
   else if (head === 'seed') what = 'Randomness (Reroll)';
   else if (c.path === 'layer order') return 'Layer order changed';
@@ -1372,30 +1420,76 @@ function versionThumb(v) {
 function openCompare(cfg) {
   closeOverlay(); closeComposer(); setPlaying(true);
   S.lastCompare = cfg;
-  const cells = cfg.options.map(o => ({ key: o.key, label: o.label, detail: o.detail, effect: o.effect, cache: { gen: 0, size: 64, groups: [], frames: [], sources: o.srcMap }, canvas: h('canvas', { width: 1, height: 1 }) }));
-  const ov = { kind: 'compare', cfg, cells, selected: null };
+  const cells = cfg.options.map(o => ({ key: o.key, label: o.label, detail: o.detail, base: o.effect, effect: o.effect, cache: { gen: 0, size: 64, groups: [], frames: [], sources: o.srcMap }, canvas: h('canvas', { width: 1, height: 1 }) }));
+  const ov = { kind: 'compare', cfg, cells, selected: null, cam: {}, side: null, px: 240 };
   const comment = h('input', { class: 'tin', hidden: !cfg.proposal && !cfg.handoff, placeholder: cfg.proposal ? 'Why this one? What would you change? (optional)' : 'Optional note', 'aria-label': 'Comment' });
   const useBtn = h('button', { class: 'btn primary', disabled: true, onclick: () => finishCompare(ov, comment.value) }, 'Pick one above');
   const verb = cfg.picked ? 'Use ' : 'Choose ';
   const select = (key, el) => { if (cfg.viewOnly) return; ov.selected = key; grid.querySelectorAll('.cell:not(.refcell)').forEach(x => x.setAttribute('aria-pressed', String(x === el))); useBtn.disabled = false; useBtn.textContent = verb + key; };
+  const sizeRange = h('input', { id: 'cmpSize', type: 'range', min: 96, max: 1200, step: 4, 'aria-label': 'Preview size', oninput: () => { ov.side = +sizeRange.value; layoutCompare(); } });
+  const camBar = h('div', { class: 'cambar', role: 'group', 'aria-label': 'Camera for all options', title: 'Turns every option that has a camera. Only the view: picking keeps the option\'s own camera. Double-click a name to reset it.', hidden: true });
+  const camSet = camSliders(camBar, (k, v) => { ov.cam[k] = v; }, () => { clearTimeout(ov.camT); ov.camT = setTimeout(applyCam, 16); }, () => {});
+  const camCells = cells.filter(c => hasCam(c.base));
+  const applyCam = () => {
+    for (const c of camCells) { c.effect = Object.assign({}, c.base, { canvas: Object.assign({}, c.base.canvas, ov.cam) }); renderFrames(c.effect, c.cache, () => drawCompare()); }
+    camSet(FX.normalizeEffect(camCells[0].effect).canvas, FX.normalizeEffect(camCells[0].base).canvas);
+  };
+  // Drag a preview to turn and tilt every camera option together, scroll (or pinch) to zoom. A drag is not a click.
+  const wrap = d => ((d + 180) % 360 + 360) % 360 - 180, clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const camMoved = () => { clearTimeout(ov.camT); ov.camT = setTimeout(applyCam, 16); };
+  const orbit = (c, el) => {
+    let d = null;
+    el.classList.add('orbit'); el.title = 'Drag to turn and tilt, scroll to zoom';
+    el.addEventListener('pointerdown', e => { if (e.button) return; const k = FX.normalizeEffect(c.effect).canvas; d = { x: e.clientX, y: e.clientY, yaw: k.camYaw, pitch: k.camPitch, moved: false }; el.setPointerCapture(e.pointerId); });
+    el.addEventListener('pointermove', e => {
+      if (!d) return;
+      const dx = e.clientX - d.x, dy = e.clientY - d.y;
+      if (!d.moved && Math.hypot(dx, dy) < 5) return;
+      d.moved = true; ov.cam.camYaw = wrap(d.yaw - dx * 0.5); ov.cam.camPitch = clamp(d.pitch + dy * 0.5, -90, 90); camMoved();
+    });
+    el.addEventListener('pointerup', () => { if (d && d.moved) { ov.dragged = true; setTimeout(() => { ov.dragged = false; }); } d = null; });
+    el.addEventListener('pointercancel', () => { d = null; });
+    el.addEventListener('wheel', e => {
+      if (ov.body.scrollHeight > ov.body.clientHeight && !e.ctrlKey) return; // the list scrolls: wheel scrolls it, pinch/ctrl+wheel zooms
+      e.preventDefault(); ov.cam.camZoom = clamp(FX.normalizeEffect(c.effect).canvas.camZoom * Math.exp(-e.deltaY * 0.002), 0.2, 4); camMoved();
+    }, { passive: false });
+  };
+  // Show one option large (with the reference, if any) or all of them: double-click a preview, or the switch above; up/down flips.
+  const view = h('div', { class: 'seg view', role: 'group', 'aria-label': 'Show', title: 'Show one option large. Double-click a preview, or use the up and down arrow keys.', hidden: cells.length < 2 },
+    ['All', ...cells.map(c => c.key)].map(k => h('button', { 'aria-pressed': String(k === 'All'), onclick: () => focus(k === 'All' ? null : k), text: k })));
+  const focus = key => {
+    ov.focus = key; ov.side = null;
+    view.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.textContent === (key || 'All'))));
+    for (const c of cells) c.el.hidden = !!key && c.key !== key;
+    layoutCompare();
+  };
+  ov.flip = d => { const ks = [null, ...cells.map(c => c.key)]; focus(ks[(ks.indexOf(ov.focus || null) + d + ks.length) % ks.length]); };
+  const scrub = h('input', { type: 'range', min: 0, max: 0, value: 0, 'aria-label': 'Frame', oninput: () => { setPlaying(false); setFrame(+scrub.value); } });
+  const tread = h('span', { class: 'tread mono' });
+  ov.scrub = scrub; ov.tread = tread;
   const grid = h('div', { class: 'grid' }, cells.map(c => {
-    const el = h(cfg.viewOnly ? 'div' : 'button', { class: 'cell', 'aria-pressed': 'false', onclick: () => select(c.key, el) },
+    const el = h(cfg.viewOnly ? 'div' : 'button', { class: 'cell', 'aria-pressed': 'false', onclick: () => { if (!ov.dragged) select(c.key, el); }, ondblclick: () => focus(ov.focus ? null : c.key) },
       c.canvas, h('div', { class: 'row' }, h('span', { class: 'k', text: c.key }), h('span', { class: 'cl', text: c.label + (cfg.picked === c.key ? ' · your pick' : '') })),
       c.detail ? h('div', { class: 'cd', title: c.detail, text: c.detail }) : null);
     c.el = el;
+    if (hasCam(c.base)) orbit(c, el);
     return el;
   }));
   const ref = S.sideRef || S.refs[0];
   if (ref) grid.append(h('div', { class: 'cell refcell' }, h('img', { src: refUrl(ref), alt: refName(ref) }), h('div', { class: 'row' }, h('span', { class: 'k', style: 'color:var(--muted)', text: 'Ref' }), h('span', { class: 'cl', text: refName(ref) }))));
   const node = h('div', { class: 'overlay', role: 'dialog', 'aria-label': cfg.title },
     h('div', { class: 'ohead gut' }, h('h3', { text: cfg.title }), h('div', { class: 'spacer' }),
-      h('div', { class: 'row', style: 'gap:var(--gap)' },
+      h('div', { class: 'row' },
+        view, h('label', { class: 'muted', for: 'cmpSize', text: 'Size' }), sizeRange, h('button', { class: 'btn small', title: 'Make every option as large as fits on screen', onclick: () => focus(ov.focus) }, 'Fit')),
+      h('div', { class: 'row oplay' },
         speedSeg(),
         h('button', { class: 'ibtn', 'aria-label': 'Previous frame', title: 'Previous frame', onclick: () => { setPlaying(false); setFrame(S.frame - 1); } }, ico('prev')),
         h('button', { class: 'ibtn playsync', 'aria-label': S.playing ? 'Pause' : 'Play', title: S.playing ? 'Pause' : 'Play', onclick: () => setPlaying(!S.playing) }, ico(S.playing ? 'pause' : 'play')),
-        h('button', { class: 'ibtn', 'aria-label': 'Next frame', title: 'Next frame', onclick: () => { setPlaying(false); setFrame(S.frame + 1); } }, ico('next'))),
+        h('button', { class: 'ibtn', 'aria-label': 'Next frame', title: 'Next frame', onclick: () => { setPlaying(false); setFrame(S.frame + 1); } }, ico('next')),
+        h('div', { class: 'scrubwrap' }, scrub), tread),
       h('button', { class: 'btn ghost', onclick: closeOverlay }, 'Close'),
       cfg.question ? h('p', { text: cfg.question }) : null, cfg.extra || null),
+    camBar,
     h('div', { class: 'obody gut' }, grid),
     cfg.viewOnly ? null : h('div', { class: 'ofoot gut' }, comment, useBtn, cfg.proposal ? h('button', { class: 'btn', onclick: () => finishCompare(ov, comment.value, true) }, 'None of these') : null,
       cfg.handoff ? h('button', { class: 'btn ai', onclick: () => { const c = comment.value; closeOverlay(); cfg.handoff(c); } }, buildLabel()) : null));
@@ -1405,12 +1499,34 @@ function openCompare(cfg) {
   ov.node = node; S.overlay = ov; renderChoiceBar();
   const pre = cells.find(c => c.key === cfg.picked);
   if (pre) select(pre.key, pre.el);
-  for (const c of cells) renderFrames(c.effect, c.cache, () => drawCompare());
+  for (const c of cells) { c.cache.onFrame = drawCompare; renderFrames(c.effect, c.cache, () => drawCompare()); }
+  // The camera bar (shown when any option has a camera) and the cell size follow the space available.
+  if (camCells.length) { camBar.hidden = false; camSet(FX.normalizeEffect(camCells[0].effect).canvas, FX.normalizeEffect(camCells[0].base).canvas); }
+  ov.grid = grid; ov.body = node.querySelector('.obody'); ov.sizeRange = sizeRange;
+  ov.ro = new ResizeObserver(layoutCompare); ov.ro.observe(ov.body);
+}
+// Size every option as large as fits without scrolling (or the Size slider's value), and draw sharp at that size.
+function layoutCompare() {
+  const ov = S.overlay; if (!ov || ov.kind !== 'compare') return;
+  const cs = getComputedStyle(ov.body), shown = [...ov.grid.children].filter(el => !el.hidden), n = shown.length, GAP = 12;
+  const W = ov.body.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), H = ov.body.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  let padX = 0, padY = 0;
+  for (const el of shown) { const cv = el.querySelector('canvas, img'); padX = Math.max(padX, el.offsetWidth - cv.offsetWidth); padY = Math.max(padY, el.offsetHeight - cv.offsetHeight); }
+  let fit = 0;
+  for (let c = 1; c <= n; c++) fit = Math.max(fit, Math.min((W - (c - 1) * GAP) / c - padX, (H - (Math.ceil(n / c) - 1) * GAP) / Math.ceil(n / c) - padY));
+  if (fit < 200) fit = Math.min(W - padX, 360); // too many to fit big: stay big and scroll
+  const side = Math.floor(Math.max(96, Math.min(1200, ov.side || fit)));
+  ov.px = side; ov.sizeRange.value = side;
+  ov.grid.style.gridTemplateColumns = `repeat(auto-fit, ${side + padX}px)`;
+  drawCompare();
 }
 function drawCompare() {
   const ov = S.overlay; if (!ov || ov.kind !== 'compare') return;
+  ov.scrub.max = ov.F - 1; ov.scrub.value = S.frame;
+  ov.tread.replaceChildren(h('b', { text: String(S.frame).padStart(2, '0') }), `/${ov.F}`);
   for (const c of ov.cells) {
-    const size = c.cache.size, Z = Math.max(1, Math.round(240 / size)), W = size * Z;
+    if (c.el.hidden) continue;
+    const size = c.cache.size, Z = Math.max(1, Math.min(Math.ceil(ov.px * (devicePixelRatio || 1) / size), Math.floor(2048 / size))), W = size * Z;
     if (c.canvas.width !== W) { c.canvas.width = c.canvas.height = W; }
     const ctx = c.canvas.getContext('2d');
     paintBg(ctx, W, W);
@@ -1431,7 +1547,7 @@ async function finishCompare(ov, comment, none) {
   if (cfg.onPick && !cfg.picked) { const r = cfg.onPick(cell, comment); if (cfg.title === 'New effect') { closeOverlay(); return r; } }
   cfg.picked = cell ? cell.key : null;
   const again = { label: 'Show options again', run: () => openCompare(cfg) };
-  if (cell) { S.cur = FX.normalizeEffect(clean(cell.effect)); edited(); toast(`Applied ${cell.key}. Keep tweaking, or save a version.`, again); }
+  if (cell) { S.cur = FX.normalizeEffect(clean(cell.base)); edited(); toast(`Applied ${cell.key}. Keep tweaking, or save a version.`, again); }
   else toast('Noted. Your next ask sends your comment.', again);
   closeOverlay();
 }
@@ -1478,6 +1594,7 @@ function openRef(r) {
 }
 function closeOverlay() {
   if (!S.overlay) return;
+  if (S.overlay.ro) S.overlay.ro.disconnect();
   S.overlay.node.remove(); S.overlay = null;
   if (S.cur && S.frame >= S.cur.canvas.frames) S.frame %= S.cur.canvas.frames;
   renderChoiceBar(); draw();
@@ -1495,7 +1612,9 @@ function sanitizePatch(patch, eff, why) {
   for (const [k, v] of Object.entries(patch || {})) {
     const [head, key] = String(k).split('.');
     if (head === 'palette') continue;
-    const l = eff.layers.find(x => x.id === head); if (!l) { why.push(`${k}: no layer "${head}"`); continue; }
+    const cam = head === 'canvas' ? FX.paramSpec('shader', key) : null; // the effect's camera: canvas.camYaw, camPitch, camSpin, camZoom, camPanX, camPanY
+    if (head === 'canvas' && !(cam && cam.cam)) { why.push(`${k}: only the camera (canvas.camYaw…) can be set on the canvas here`); continue; }
+    const l = cam ? { type: 'shader' } : eff.layers.find(x => x.id === head); if (!l) { why.push(`${k}: no layer "${head}"`); continue; }
     if (key === 'enabled' && typeof v === 'boolean') { out[k] = v; continue; }
     if (key === 'blend' && ['add', 'normal'].includes(v)) { out[k] = v; continue; }
     if (key === 'label' && typeof v === 'string') { out[k] = v.slice(0, 40); continue; }
@@ -1680,7 +1799,7 @@ function askPrompt(ask, cx, kind) {
     kind === 'build' ? 'This is the careful pass on this request' + (tried ? ' (a quick try gave ' + tried + ', which the artist did not take)' : '') + '. Take the steps you need, but show a first draft early and a fresh one every few steps: preview every option, look at it, and fix what is wrong before the final answer. Give one to three options; one excellent option beats three weak ones.'
       : 'Give three different ways to do it, from conservative to bold.',
     'You may change parameters, add layers of any type above (e.g. sparks with negative gravity for rising particles), remove layers, and reorder them (e.g. move a layer to the bottom to make it a background). Layers can be confined to an area and gpu layers wrapped around a circle. When no layer type draws the shape or motion asked for, write a custom shader layer (type "shader", rules above): that is how new looks get made here, so do it rather than settle for a weak approximation; name its sliders in params.names.',
-    'Decide first, before any preview: can this be done with the layer types above or a custom shader? Anything 3D or seen from an angle (rotate, tilt, isometric, top-down) is a custom shader with its Camera switched on (params.camera = 1; see its rules): the view is a different projection of the thing, never a squash of a flat picture. If the current layers draw the thing flat with no camera, rebuild it with the camera, or say it cannot be done as a small change. When it cannot be done, or the ask is ambiguous in a way that changes the result (isometric or top-down; one object or the whole scene), answer at once without previewing anything: "options": [] and either "cannot" (one sentence naming the missing capability) or "question": {"text": "one short question", "choices": ["2 to 4 short answers"]}. Ask only when you cannot reasonably choose, and only once.',
+    'Decide first, before any preview: can this be done with the layer types above or a custom shader? Anything 3D or seen from an angle (rotate, tilt, isometric, top-down) is a custom shader whose code uses the camera (camOrigin, camDir or camProject: that is all it takes, there is no switch; the camera itself belongs to the whole effect and is set as canvas.camYaw, canvas.camPitch, canvas.camSpin, canvas.camZoom, canvas.camPanX, canvas.camPanY; see its rules): the view is a different projection of the thing, never a squash of a flat picture. If the current layers draw the thing flat with no camera, rebuild it with the camera, or say it cannot be done as a small change. When it cannot be done, or the ask is ambiguous in a way that changes the result (isometric or top-down; one object or the whole scene), answer at once without previewing anything: "options": [] and either "cannot" (one sentence naming the missing capability) or "question": {"text": "one short question", "choices": ["2 to 4 short answers"]}. Ask only when you cannot reasonably choose, and only once.',
     cx.asked ? 'You already asked the artist: ' + cx.asked + ' Do not ask again; give options.' : '',
     'Only if even a custom shader cannot deliver it (it would need to distort the layers below it, a model loaded from a file, or sound), also fill "cannot" with one sentence naming the missing capability so a developer can build it; still give your best approximations as options.',
     cx.tools ? 'You have tools. preview_option applies an option exactly as the page will, renders it, and tells you what changed, what was ignored and why, shader compile errors, brightness maps of four frames, and any seams. Call it for each of your options (in one round), check the result does what the artist asked, fix what is wrong (preview again if needed), then answer. Never answer with an option you have not previewed. Every preview that works is shown to the artist at once as a draft, so work in drafts: preview a simple first option within your first two tool calls instead of thinking at length first, then improve it; after about five calls answer with the best you have rather than starting over. look_closer returns the exact pixels of a small area of one frame and which layer draws each: use it to check a seam, a note or a detail.' +
@@ -2298,6 +2417,8 @@ document.addEventListener('keydown', e => {
   const mod = e.ctrlKey || e.metaKey, k = (e.key || '').toLowerCase();
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && k === 'y') { e.preventDefault(); redo(); return; }
+  const ov = S.overlay;
+  if (ov && ov.kind === 'compare' && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && ov.body.scrollHeight <= ov.body.clientHeight) { e.preventDefault(); ov.flip(e.key === 'ArrowDown' ? 1 : -1); return; }
   if (e.key === ' ') { e.preventDefault(); setPlaying(!S.playing); }
   else if (e.key === 'ArrowLeft') { setPlaying(false); setFrame(S.frame - 1); }
   else if (e.key === 'ArrowRight') { setPlaying(false); setFrame(S.frame + 1); }
@@ -2820,7 +2941,7 @@ function subscribeItems() {
   }, err => { clearTimeout(loading); banner(h('span', { text: 'Saved versions are unavailable right now (' + err.code + '). Edits stay in this tab.' })); });
 }
 // a handle for tools and tests (tools/check.mjs drives the Studio through it)
-HAIFX.studio = { S, edited, saveVersion, uploadRefs, refUrl, openSettings, openGallery, loadEffect };
+HAIFX.studio = { S, edited, saveVersion, uploadRefs, refUrl, openSettings, openGallery, loadEffect, openCompare };
 boot();
 })();
 </script>

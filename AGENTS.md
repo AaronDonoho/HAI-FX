@@ -144,7 +144,7 @@ the engines). It catches regressions that single-effect checks miss.
   (header, Ctrl+Z / Ctrl+Shift+Z): every committed edit is a step, 60 kept per visit. **History**:
   Now (edits on top of the version, discard), Recent edits (undo to any step), then every version
   with a four-frame strip, "Go back to this" (undoable) and "Compare with current" (view only:
-  `openCompare({viewOnly: true})` has no pick). Compare views have play/pause, frame steps and speed, and play to the last frame of the longest option (a shorter option that plays once shows nothing after its end, as in the game; a looping one wraps).
+  `openCompare({viewOnly: true})` has no pick). Compare views have play/pause, frame steps and speed, and play to the last frame of the longest option (a shorter option that plays once shows nothing after its end, as in the game; a looping one wraps). Options open as large as fits the screen without scrolling (**Size** slider, **Fit** to reset; drawn sharp at that size); a frame scrubber sits with the playback controls; **All · A · B…** (or double-click a preview, up/down arrows) shows one option large, beside the reference. When any option has a camera, a shared camera bar turns them all together, and so does dragging a preview (turn, tilt) or scrolling it (zoom; Ctrl+wheel or pinch when the list scrolls): a view only, picking keeps the option's own camera.
 - **Studio database**: ONE collection per effect, `effects/<id>/items`, one document per item; on disk
   `<data>/effects/<id>/items/<doc>.json` (index docs `<data>/effects/<id>.json`, groups
   `<data>/groups/<gid>.json`, images `<data>/assets/<assetId>.<ext>`).
@@ -187,12 +187,18 @@ the engines). It catches regressions that single-effect checks miss.
   without a new type: Ask writes them, the Studio compiles them (`FXGPU.check`) and asks once more
   with the compiler's errors, and they export like any GPU layer. The catalog prints their rules.
   Verify one with `fx.mjs runtime` before shipping: Godot is stricter than WebGL.
-  **Camera** (3D, or any view from an angle): a custom shader layer has a **Camera** switch (`camera`: 0 Off,
-  1 On; never inferred from the code). Whenever the artist asks for a camera, 3D, a turn/tilt/spin/zoom,
-  isometric or top-down, set `camera: 1` on the shader layer. On, it shows Turn (`camYaw`), Tilt (`camPitch`),
-  Spin (`camSpin`, turns over the effect, to hundredths; whole numbers loop exactly), Zoom and Pan sliders (orthographic: 45 + 35.264 is isometric,
-  26.565 is pixel-art 2:1); Off, those sliders are hidden and render as neutral (turn 0, tilt 0, zoom 1). They
-  are ordinary uniforms, so the artist turns them in the Studio and a game can set them live.
+  **Camera** (3D, or any view from an angle): ONE camera per effect, kept on the canvas: Turn (`canvas.camYaw`),
+  Tilt (`camPitch`), Spin (`camSpin`, turns over the effect, to hundredths; whole numbers loop exactly), Zoom
+  (`camZoom`) and Pan (`camPanX`, `camPanY`), orthographic (45 + 35.264 is isometric, 26.565 is pixel-art 2:1).
+  The artist's sliders sit in a bar right under the preview, shown while any layer uses the camera (double-click a
+  name to reset it; each change is one undo step). There is no switch: a custom shader layer is a camera layer when
+  its code calls the camera (`camOrigin`, `camDir`, `camBasis`, `camProject` or any `u_cam*`; `FX.usesCamera(layer)`).
+  Whenever the artist asks for a camera, 3D, a turn/tilt/spin/zoom, isometric or top-down, write the shader against
+  the camera and set the values on the canvas (`canvas.camYaw` in a patch; a layer's own `camYaw` in a patch lands
+  there too). `normalizeEffect` hands the canvas values to every layer that uses the camera (they are ordinary
+  uniforms, so exports and games see them per layer; a game that turns the view sets the same uniform on each
+  camera layer) and flat layers ignore them. A saved `camera` param from before is simply dropped. Effects saved
+  before this kept the values on the layer: the first camera layer's seed the canvas until the artist moves a slider.
   `fx/iso-block` is the worked example (ray-marched SDFs); a 3D look is a camera on a 3D shape,
   never a squash of a flat picture.
   **Palette cycle** (`cycle`) flows colors through a ramp of palette slots (`c0..c15`, first `count`):
