@@ -380,7 +380,6 @@ details.sec > summary .mono { text-transform: none; letter-spacing: 0; color: va
         </div>
         <div id="askJobs"></div>
         <div class="status" id="askStatus"></div>
-        <div class="status" id="roundLine" hidden></div>
       </div>
       <div class="tabs" role="tablist">
         <button role="tab" data-tab="edit" aria-selected="true">Edit</button>
@@ -713,7 +712,7 @@ function openNote(n, idx) {
       h('button', { class: 'x', 'aria-label': 'Close', onclick: done }, '×')),
     n.tags && n.tags.length ? h('div', { class: 'chips' }, n.tags.map(t => h('span', { class: 'chip', text: t }))) : null,
     n.text ? h('div', { class: 'txt', text: n.text }) : null,
-    n.reply ? h('div', { class: 'reply', text: n.reply }) : h('div', { class: 'muted', text: n.status === 'addressed' ? 'Resolved.' : 'The next round reads this.' }),
+    n.reply ? h('div', { class: 'reply', text: n.reply }) : h('div', { class: 'muted', text: n.status === 'addressed' ? 'Resolved.' : 'Sent with your next ask.' }),
     n.pending ? h('div', { class: 'muted', text: 'Saving…' }) : null,
     S.db && !String(n.id).startsWith('local') && !n.pending ? h('div', { class: 'row' },
       n.status === 'open' ? h('button', { class: 'btn small', onclick: () => { setNoteStatus(n, 'addressed'); done(); } }, 'Mark resolved')
@@ -752,7 +751,7 @@ async function submitNote(st, text, errEl) {
   closeComposer();
   try {
     const saved = await addNote(note);
-    toast(saved ? `Note ${num} pinned on frame ${note.frame}${label ? ' · ' + label : ''}. Click a pin to see it again; the next round reads it.` : 'Pinned in this tab only: this browser will not save data for the page.');
+    toast(saved ? `Note ${num} pinned on frame ${note.frame}${label ? ' · ' + label : ''}. Click a pin to see it again; your next ask sends it.` : 'Pinned in this tab only: this browser will not save data for the page.');
   } catch (e) {
     if (temp) { S.notes = S.notes.filter(n => n !== temp); renderTabs(); drawPins(); }
     toast('The note was NOT saved (' + (e.code || e.message) + ').', { label: 'Try again', run: () => submitNote(st, text) });
@@ -1433,7 +1432,7 @@ async function finishCompare(ov, comment, none) {
   cfg.picked = cell ? cell.key : null;
   const again = { label: 'Show options again', run: () => openCompare(cfg) };
   if (cell) { S.cur = FX.normalizeEffect(clean(cell.effect)); edited(); toast(`Applied ${cell.key}. Keep tweaking, or save a version.`, again); }
-  else toast('Noted. The next round reads your comment.', again);
+  else toast('Noted. Your next ask sends your comment.', again);
   closeOverlay();
 }
 function openProposal(p) {
@@ -1672,7 +1671,8 @@ function askPrompt(ask, cx, kind) {
     cx.refs.length ? 'The artist\'s reference images are captioned: ' + cx.refs.map(r => JSON.stringify(refName(r))).join('; ') : '',
     cx.seams && cx.seams.length ? 'Seams found in the effect now (hard lines that stay put): ' + cx.seams.map(x => `${x.line}: ${x.strength}; drawn by ${x.drawnBy.join(', ') || 'the layers together'}`).join(' | ') +
       '. A seam drawn by a sprite-based layer at a fixed place in its sprite comes from the sprite\'s own pixels: no setting removes it; say so in "cannot", naming the sprite and its row or column, and give options that soften it meanwhile if any.' : '',
-    cx.notes.length ? 'The artist\'s open notes, pinned on frames: ' + cx.notes.map(n => `"${String(n.text || n.tags || '').slice(0, 140)}" at frame ${n.frame}, pixel (${Math.round(n.x)}, ${Math.round(n.y)}) of ${n.size}${n.layer ? ', on layer ' + n.layer : ''}${n.hits && n.hits.length ? ' (drawn by ' + n.hits.map(x => `${x.id} ${Math.round(x.share * 100)}%`).join(', ') + ')' : ''}`).join('; ') : '',
+    cx.notes.length ? 'The artist\'s open notes, pinned on frames (these come with every ask, so work on them too): ' + cx.notes.map(n => `"${String(n.text || n.tags || '').slice(0, 140)}" at frame ${n.frame}, pixel (${Math.round(n.x)}, ${Math.round(n.y)}) of ${n.size}${n.layer ? ', on layer ' + n.layer : ''}${n.hits && n.hits.length ? ' (drawn by ' + n.hits.map(x => `${x.id} ${Math.round(x.share * 100)}%`).join(', ') + ')' : ''}`).join('; ') : '',
+    cx.picks && cx.picks.length ? 'Choices the artist answered since your last reply (honor their words, including why none fit): ' + cx.picks.map(p => { const o = (p.options || []).find(x => p.pick && x.key === p.pick.key); return `${p.title || 'Choice'}: ` + (p.pick && p.pick.key ? 'picked ' + p.pick.key + (o && o.label ? ` (${o.label})` : '') : 'none fit') + (p.pick && p.pick.comment ? ' — "' + String(p.pick.comment).slice(0, 160) + '"' : ''); }).join('; ') : '',
     'The artist asks: ' + JSON.stringify(ask),
     groupPrompt(cx.eid),
     cx.sees || '',
@@ -1715,9 +1715,17 @@ S.jobs = new Map();
 let AX = null; // the job context being rendered right now; set only around synchronous renders
 const SRC = () => (AX ? AX.sources : S.sources);
 const inCx = (cx, f) => { const o = AX; AX = cx; try { return f(); } finally { AX = o; } };
+const notesWaiting = () => S.notes.filter(n => n.kind !== 'ask' && n.status === 'open');
+// Choices answered since the agent's last reply and not yet carried by an ask that finished: their pick
+// comment is the artist's word on it. (A round answers with a reply; an in-page Ask records `picks` on its item.)
+function picksSinceReply() {
+  const last = S.rounds && S.rounds.length ? String(S.rounds[S.rounds.length - 1].t || S.rounds[S.rounds.length - 1].createdAt || '') : '';
+  const used = new Set(S.notes.filter(n => n.kind === 'ask' && (n.status === 'open' || n.status === 'addressed')).flatMap(n => n.picks || []));
+  return S.proposals.filter(p => p.status === 'answered' && !used.has(p.id) && String((p.pick && p.pick.at) || p.t || '') > last);
+}
 function askContext(base) {
   return { eid: EID, items: ITEMS, name: S.cur.name || EID, cur: base, baseVersion: S.baseVersion, sources: S.sources, refs: S.refs.slice(), ref: S.sideRef || S.refs[0] || null,
-    notes: S.notes.filter(n => n.kind !== 'ask' && n.status === 'open').slice(0, 8), metrics: S.metrics ? S.metrics.summary : null, group: groupOf(EID), seams: [], sees: '', tools: false, see: false };
+    notes: notesWaiting().slice(0, 8), picks: picksSinceReply().slice(0, 6), metrics: S.metrics ? S.metrics.summary : null, group: groupOf(EID), seams: [], sees: '', tools: false, see: false };
 }
 const who = j => (j.backend === 'builtin' ? builtinLabel() : agentLabel());
 function setJob(job, text, phase) { job.status = text; if (phase) job.phase = phase; renderJobs(); }
@@ -1961,10 +1969,19 @@ const ASK_ERR = {
   server_error: 'The HAI-FX server did not answer. Is node tools/serve.mjs still running?', too_long: 'The model ran out of room before answering. Try a smaller ask.',
 };
 async function runAsk(again) {
-  const text = again && again.text ? again.text : $('askText').value.trim();
+  // The artist's open notes and answered Choices are part of every ask (askContext puts them in the
+  // prompt), so pressing Ask with them waiting works on them even when nothing is typed.
+  const typed = again && again.text ? again.text : $('askText').value.trim();
+  const waiting = notesWaiting().length, picks = picksSinceReply().length;
+  const text = typed || (waiting || picks ? 'Work on what I left: ' +
+    [waiting ? `${waiting} pinned note${waiting > 1 ? 's' : ''}` : '', picks ? `${picks} answered choice${picks > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ') + '.' : '');
   if (!text) { $('askText').focus(); return; }
   const backend = (again && again.backend) || (mine() ? 'mine' : 'builtin');
-  if (backend === 'builtin' && !S.sample) { openSettings('Ask needs a model: set up your own agent (any model), or add an Anthropic API key.'); return; }
+  if (backend === 'builtin' && !S.sample) {
+    // No model to ask: this computer's round agent takes the notes (and anything typed) instead.
+    if (S.roundApi && await S.roundApi.canSend().catch(() => 'off') === 'available') { if (await sendRound(typed)) $('askText').value = ''; return; }
+    openSettings('Ask needs a model: set up your own agent (any model), or add an Anthropic API key.'); return;
+  }
   if (backend === 'mine' && !S.mcp) { openSettings('This ask was answered by your own agent: set its address again.'); return; }
   if (!again || !again.text) $('askText').value = '';
   const started = again && again.base ? again.base : clean(S.cur);
@@ -1992,7 +2009,7 @@ async function runAsk(again) {
     lastTick = Date.now();
   };
   document.addEventListener('visibilitychange', onVis);
-  if (S.db) await S.db.doc(cx.items + '/' + id).set({ kind: 'ask', text, base: started, baseVersion: cx.baseVersion, status: 'running', tags: ['ask'], author: 'you',
+  if (S.db) await S.db.doc(cx.items + '/' + id).set({ kind: 'ask', text, base: started, baseVersion: cx.baseVersion, status: 'running', tags: ['ask'], author: 'you', picks: cx.picks.map(p => p.id),
     agent: backend === 'builtin' ? builtinLabel() : agentLabel(), mode: job.kind, createdAt: (again && again.createdAt) || new Date().toISOString(), t: now() }).catch(() => {});
   let wl = null; try { wl = navigator.wakeLock ? await Promise.race([navigator.wakeLock.request('screen'), new Promise((_, n) => setTimeout(n, 1500))]) : null; } catch (e) { wl = null; } // keeps the screen on, where the app allows it
   job.awake = !!wl;
@@ -2072,22 +2089,6 @@ const SEND_WHY = {
   no_cli: 'Rounds need a coding agent on this computer (Claude Code, Codex, Gemini CLI, opencode, or your own command): see the README. Or ask your agent yourself.',
   off: 'Rounds run on your computer: start the Studio with node tools/serve.mjs, or ask your coding agent yourself.',
 };
-// What a round would pick up that no round has answered yet: open notes, choices answered since the last reply.
-function waitingForRound() {
-  const last = S.rounds && S.rounds.length ? String(S.rounds[S.rounds.length - 1].t || S.rounds[S.rounds.length - 1].createdAt || '') : '';
-  const notes = S.notes.filter(x => x.kind !== 'ask' && x.status === 'open').length;
-  const picks = S.proposals.filter(p => p.status === 'answered' && String((p.pick && p.pick.at) || p.t || '') > last).length;
-  return { notes, picks, sentAfter: S.sentAt && S.sentAt > last };
-}
-function renderRoundLine() {
-  const el = $('roundLine'); if (!el || !S.notes) return;
-  const w = waitingForRound(); el.textContent = '';
-  if (w.sentAfter) { el.append(`${roundAgent()} is working on it; it will reply here with a new version.`); el.hidden = false; return; }
-  if (!w.notes && !w.picks) { el.hidden = true; return; }
-  const what = [w.notes ? `${w.notes} note${w.notes > 1 ? 's' : ''}` : '', w.picks ? `${w.picks} answered choice${w.picks > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ');
-  el.append(`${what} for the next round. `, h('button', { class: 'btn small ai', onclick: () => sendRound('') }, S.roundApi ? `Send to ${roundAgent()}` : 'Start a round'));
-  el.hidden = false;
-}
 async function sendRound(extra) {
   const state = S.roundApi ? await S.roundApi.canSend().catch(() => 'off') : 'off';
   if (state !== 'available') { toast(SEND_WHY[state] || 'Sending is not available right now. Ask your coding agent yourself.'); return false; }
@@ -2102,7 +2103,6 @@ async function sendRound(extra) {
   ].filter(Boolean).join('\n').slice(0, 3800);
   try {
     await S.roundApi.send({ anchor, text, effect: EID });
-    S.sentAt = now(); renderRoundLine();
     toast(`Sent. ${roundAgent()} is running the round; its version and replies appear here when it is done.`);
     return true;
   } catch (e) {
@@ -2740,7 +2740,7 @@ async function loadEffect(id, ask) {
     base: null, baseVersion: 0, baseMeta: null, cur: null, sel: null, frame: 0, muted: new Set(), solo: null, metrics: null,
     notes: [], proposals: [], refs: [], versions: [], rounds: [], draft: null, draftKey: '', saveState: '', remotePending: null,
     propsLoaded: false, itemsLoaded: false, sources: {}, sourceItems: [], groupItem: null, indexCreated: null, allIds: [],
-    lastCompare: null, deleting: false, sentAt: null,
+    lastCompare: null, deleting: false,
   });
   if (S.bg === 'ref') { S.bg = 'dark'; S.bgRef = null; S.bgImg = null; }
   if (S.sideRef) { S.sideRef = null; $('refSide').hidden = true; }
@@ -2816,7 +2816,7 @@ function subscribeItems() {
       syncGroupItem();
       if (PENDING_ASK && (S.sample || S.mcp)) { $('askText').value = PENDING_ASK; PENDING_ASK = ''; try { history.replaceState(null, '', '#' + EID); } catch (e) {} setTimeout(runAsk, 50); }
     }
-    renderTabs(); drawPins(); renderChoiceBar(); renderAskNotice(); renderRoundLine();
+    renderTabs(); drawPins(); renderChoiceBar(); renderAskNotice();
   }, err => { clearTimeout(loading); banner(h('span', { text: 'Saved versions are unavailable right now (' + err.code + '). Edits stay in this tab.' })); });
 }
 // a handle for tools and tests (tools/check.mjs drives the Studio through it)

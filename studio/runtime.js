@@ -4,7 +4,7 @@
 //            (data/effects/<id>.json, data/effects/<id>/items/<doc>.json, data/groups/<gid>.json,
 //            data/assets/<assetId>), changes from tools (round.mjs, a coding agent) arrive live
 //            over Server-Sent Events, Ask goes through the server's Anthropic API credentials (or
-//            your own agent), and "Send to <agent>" starts a round with a coding-agent CLI in the repo.
+//            your own agent), and "Have <agent> build it properly" starts a round with a coding-agent CLI in the repo.
 //   browser  the page is opened from any static host: the same documents live in this browser's
 //            IndexedDB (tabs stay in sync over BroadcastChannel), Ask uses an API key kept in this
 //            browser (or your own agent), and Backup / Restore move everything as a zip in the data-folder layout.
@@ -359,7 +359,7 @@
       return { ok: true };
     },
   };
-  // "Send to <agent>": the server starts a round (a coding-agent CLI) in the repo; it replies by writing a
+  // "Have <agent> build it properly": the server starts a round (a coding-agent CLI) in the repo; it replies by writing a
   // `reply` item and a new version into the data folder, which the page sees live.
   const rounds = {
     async canSend() { return RT.info.rounds ? 'available' : 'no_cli'; },

@@ -14,9 +14,10 @@ specific: a layer, a parameter, a frame, a pixel, a version. No vague hints, no 
    Every edit is autosaved (the `draft` item) and the effect reopens as it was left; **Save** makes a
    version in one click (no name or message; History lists what each version changed).
 3. The artist hands work to a round (or says so in chat): **Have <agent> build it properly** under any
-   Ask's options (sends the ask, what the in-page Ask tried and the artist's note), or **Send to
-   <agent>** in the line under the Ask box that appears when notes or answered Choices are waiting. With
-   the Studio served by `node tools/serve.mjs`, both start a round with a command-line coding agent in
+   Ask's options (sends the ask, what the in-page Ask tried and the artist's note). Open notes need no
+   separate hand-off: every ask carries them (pressing **Ask** with nothing typed works on the notes
+   alone). With
+   the Studio served by `node tools/serve.mjs`, that starts a round with a command-line coding agent in
    the repo (`--round-agent claude|codex|gemini|opencode|"<command with {prompt}>"`, else the first
    preset installed; the prompt points at this file; log in `<data>/rounds/`); in the browser-only tier
    the artist asks their coding agent in chat. There is one entry point (the Ask box): the artist never
@@ -73,8 +74,8 @@ in the layer types or ops: fix the gap, not the wording.
   every document a JSON file in the data folder (default `data/`, gitignored; `--data` can point into a
   game project). Tools and coding agents read and write those files and open pages update live (file
   watcher + Server-Sent Events). Ask uses the artist's own agent, or the built-in Anthropic client with
-  the server's credentials (`ANTHROPIC_API_KEY` or `ant auth login`; else the page's own key); Send to
-  <agent> starts the round agent here. Listens on
+  the server's credentials (`ANTHROPIC_API_KEY` or `ant auth login`; else the page's own key); with no model
+  at all, **Ask** sends the notes to the round agent. **Have <agent> build it properly** starts it here too. Listens on
   127.0.0.1 only, with Host/Origin checks.
 - **Browser** (`node tools/site.mjs` builds `build/site/` for any static host): documents live in the
   visitor's IndexedDB (tabs stay in sync), Ask uses an API key kept in that browser (the SDK loads from
@@ -153,7 +154,8 @@ the engines). It catches regressions that single-effect checks miss.
   - `note` (doc `n-…`): pinned note `{text, tags, frame, x, y, size, layer, hits, params,
     baseVersion, unsaved, mode, status: open|addressed|dismissed}` (`dismissed`: the artist deleted it). `hits` is the exact
     per-layer share at that pixel; `unsaved` lists edits not yet saved at the time.
-  - `ask` (doc `a-…`): an in-page Ask request, who answered (`agent`) and what was picked.
+  - `ask` (doc `a-…`): an in-page Ask request, who answered (`agent`), what was picked and which answered Choices it carried (`picks`: proposal doc ids, so each
+    Choice rides along with one ask).
   - `proposal` (doc `p0003-…`): a Choice `{title, question, options: [{key, label, effect, facts}],
     status: open|answered|withdrawn, pick: {key, comment, at}}`.
   - `ref` (doc `ref-…`): reference image `{assetId, caption, thumb}`; `thumb` is a 320 px JPEG

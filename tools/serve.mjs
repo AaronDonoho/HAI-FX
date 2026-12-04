@@ -22,7 +22,7 @@
 // address, so Ask needs no second command and no address in Settings.
 //
 // Environment: read from this shell or from .env at the top of the repository (KEY=value lines).
-// Rounds: "Send to <agent>" starts a command-line coding agent in the repo with the round's prompt
+// Rounds: "Have <agent> build it properly" starts a command-line coding agent in the repo with the round's prompt
 // (--round-agent or HAI_FX_ROUND_AGENT: a preset name or a full command; else the first preset that
 // is installed). Its log goes to <data>/rounds/.
 //

@@ -65,9 +65,11 @@ selected for Ask (step 2.5) gives three options. Before it replies, it renders e
 the options next to the current effect. Select an option to use it (you can undo this), or select
 **None of these** and write why.
 
-**Rounds.** A round is for a larger change. Click **Send to** *agent* (below the Ask box, when notes
-or answers wait) or **Have** *agent* **build it properly** (below the options of an Ask). The local
-server then starts your coding agent in this repository (step 2.3). The agent reads all notes, Ask
+**Rounds.** A round is for a larger change. Click **Have** *agent* **build it properly** below the
+options of an Ask. The local
+server then starts your coding agent in this repository (step 2.3). Notes need no separate hand-off:
+every Ask carries your open notes, so pressing **Ask** with nothing typed works on them. The agent
+reads all notes, Ask
 requests and answers. Then it makes a new version or a set of Choices, and it writes a reply on each
 note. The Studio shows the name of the agent on each item that the agent writes. The round shown in
 these images made the Choices below.
