@@ -153,6 +153,16 @@ select.tin { padding: 3px var(--gap); }
 .ibtn { width: 28px; height: 26px; border: 0; background: transparent; color: var(--muted); border-radius: 4px; display: grid; place-items: center; font-size: 12px; font-family: var(--f-mono); flex: none; }
 .ibtn:hover { color: var(--text); background: var(--panel-2); }
 .ibtn[aria-pressed="true"] { color: var(--accent); }
+/* undo/redo: bright and clickable when there is a step, dim and flat when there is none */
+/* dragging a picture over the page */
+#dropHint { position: fixed; inset: 0; z-index: 90; border: 3px dashed var(--accent); pointer-events: none; }
+#dropHint[hidden] { display: none; }
+#dropHint > div { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 2px; max-width: calc(100vw - 48px); text-align: center; padding: var(--gap) 16px; background: var(--panel); border: 1px solid var(--accent); border-radius: 8px; box-shadow: 0 8px 30px rgba(0,0,0,0.5); }
+[data-drop].dropon { outline: 2px dashed var(--accent); outline-offset: -2px; background: var(--accent-soft); }
+#undoBtn:not(:disabled), #redoBtn:not(:disabled) { color: var(--text); }
+#undoBtn:not(:disabled):hover, #redoBtn:not(:disabled):hover { color: var(--accent); }
+.ibtn:disabled { opacity: 0.35; cursor: default; }
+.ibtn:disabled:hover { color: var(--muted); background: transparent; }
 .summary { margin-left: auto; display: flex; gap: 8px; align-items: center; background: none; border: 1px solid transparent; border-radius: var(--r); padding: 2px var(--gap); color: var(--muted); font-size: 12px; }
 .summary:hover { border-color: var(--line-2); color: var(--text); }
 
@@ -498,6 +508,9 @@ function displayEffect(src) {
   }
   return e;
 }
+// Give the page a turn between slices of work. Unlike setTimeout, a message is not slowed in a hidden or covered
+// tab (there timers wait a second, and a minute after five), so a render or an agent job keeps its pace.
+const yieldNow = (() => { const q = [], c = new MessageChannel(); c.port1.onmessage = () => q.shift()(); return () => new Promise(r => { q.push(r); c.port2.postMessage(0); }); })();
 // Render every frame's blend passes into small canvases, a few frames per tick, starting at the
 // frame on screen so edits show at once. Old frames stay until replaced, so nothing flickers.
 function renderFrames(effect, target, onDone) {
@@ -522,7 +535,7 @@ function renderFrames(effect, target, onDone) {
       });
       if (f === S.frame) { if (target === S.cache) draw(); else if (target.onFrame) target.onFrame(); }
     }
-    if (k < order.length) setTimeout(step, 0);
+    if (k < order.length) yieldNow().then(step);
     else { target.doneGen = gen; if (onDone) onDone(); }
   })();
 }
@@ -824,7 +837,12 @@ function renderMetrics() {}
 // --------------------------------------------------------------- tabs
 document.querySelectorAll('.tabs [role="tab"]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 function switchTab(t) { S.tab = t; document.querySelectorAll('.tabs [role="tab"]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t))); renderTabs(); }
-function renderTabs() {
+// `quiet` is for rebuilds the artist didn't ask for (the database, a finished job): they wait while a field in the
+// tab has focus or holds shader code not yet applied, else they'd throw away what is being typed. A step by keyboard
+// (a slider, a toggle) keeps focus on its control through the rebuild.
+const FIELD = 'input:not([type=range]):not([type=checkbox]), textarea, select'; // boxes you type or pick in
+let tabsStale = false;
+function renderTabs(quiet) {
   // An effect with sprites is not set until they decode (startEffect draws the tabs then); listeners
   // that fire before that (database, groups, effects) have nothing to draw yet.
   if (!S.cur) return;
@@ -833,11 +851,18 @@ function renderTabs() {
   $('cCount').textContent = pend; $('cCount').className = 'count' + (pend ? ' hot' : '');
   renderChoiceBar();
   drawTicks();
-  const body = $('tabBody'); body.textContent = '';
+  const body = $('tabBody'), a = document.activeElement;
+  if (quiet && (body.querySelector('textarea.dirty') || (body.contains(a) && a.matches(FIELD)))) { tabsStale = true; updateUndo(); return; }
+  tabsStale = false;
+  const key = a && body.contains(a) && a.matches('button, input[type=range]') && a.getAttribute('aria-label');
+  const nth = key ? [...body.querySelectorAll('[aria-label]')].filter(x => x.getAttribute('aria-label') === key).indexOf(a) : -1;
+  body.textContent = '';
   if (S.tab === 'measure' || S.tab === 'notes') S.tab = 'edit';
   ({ edit: tabEdit, colors: tabColors, choices: tabChoices, refs: tabRefs, history: tabHistory })[S.tab](body);
+  if (nth >= 0) { const again = [...body.querySelectorAll('[aria-label]')].filter(x => x.getAttribute('aria-label') === key)[nth]; if (again) again.focus({ preventScroll: true }); }
   updateUndo();
 }
+$('tabBody').addEventListener('focusout', () => { if (tabsStale) setTimeout(() => { if (tabsStale) renderTabs(true); }, 300); });
 function renderChoiceBar() {
   const bar = $('choiceBar'), open = openProposals();
   bar.textContent = '';
@@ -892,6 +917,7 @@ function paramRow(spec, value, baseValue, onSet, onLive) {
     ta.value = value || '';
     const err = h('div', { class: 'codeerr', text: (S.sel && FXGPU.errors[S.sel]) || '' });
     const apply = () => { const msg = FXGPU.check(ta.value); err.textContent = msg; if (!msg) onSet(ta.value); };
+    ta.addEventListener('input', () => ta.classList.add('dirty'));
     ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); apply(); } });
     row.classList.add('stack');
     row.append(ta, h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: apply }, 'Apply'), err));
@@ -1123,7 +1149,7 @@ function dupLayer(l) { let n = 2; while (layerById(l.id + '_' + n)) n++; const c
 function delLayer(l) {
   if (S.cur.layers.length <= 1) { toast('An effect needs at least one layer.'); return; }
   S.cur.layers = S.cur.layers.filter(x => x !== l); S.sel = null; S.muted.delete(l.id); if (S.solo === l.id) S.solo = null; edited();
-  toast(`Deleted ${l.label}.`, { label: 'Undo', run: () => undo() });
+  toast(`Deleted ${l.label}.`, { label: 'Undo', run: undoOnce() });
 }
 
 // --------------------------------------------------------- Palette tab
@@ -1224,8 +1250,8 @@ function openAsk(a, live, job) {
 
 // ------------------------------------------------------------- Refs tab
 function tabRefs(body) {
-  const sec = h('div', { class: 'sec' }, h('h3', {}, 'Sprites', h('span', { class: 'spacer' })));
-  const sin = h('input', { type: 'file', accept: 'image/png,image/gif,image/webp,image/jpeg', multiple: true, hidden: true, onchange: e => addSprites([...e.target.files]) });
+  const sec = h('div', { class: 'sec' }, h('h3', {}, 'Sprites', h('span', { class: 'spacer' })), h('p', { class: 'muted', style: 'margin:0', text: 'Art your layers draw. Pick one as the Source of a Sprite layer.' }));
+  const sin = h('input', { type: 'file', accept: 'image/png,image/gif,image/webp,image/jpeg', multiple: true, hidden: true, onchange: async e => announce(await addSprites([...e.target.files]), []) });
   if (S.db) sec.firstChild.append(sin, h('button', { class: 'btn small', onclick: () => sin.click() }, 'Add sprites'));
   const sg = h('div', { class: 'srcs' });
   const gridIn = (it, k, label) => h('input', { class: 'num', type: 'number', min: 1, max: 64, value: it[k] || (k === 'frames' ? (it.cols || 1) * (it.rows || 1) : 1), title: label, 'aria-label': label, style: 'width:38px',
@@ -1234,11 +1260,11 @@ function tabRefs(body) {
     S.db ? h('div', { class: 'row', title: 'Sprite sheet: columns × rows, frames used' }, gridIn(it, 'cols', 'Columns'), '×', gridIn(it, 'rows', 'Rows'), gridIn(it, 'frames', 'Frames')) : null,
     S.db ? h('button', { class: 'btn small ghost danger', onclick: () => item(it.id).delete() }, 'Remove') : null));
   if (!S.sourceItems.length) sg.append(h('span', { class: 'muted', text: 'None yet' }));
-  body.append(sec, sg, h('div', { class: 'sec' }, h('h3', { text: 'References' })));
+  const rsec = h('div', { 'data-drop': 'ref' }, h('div', { class: 'sec' }, h('h3', { text: 'References' }), h('p', { class: 'muted', style: 'margin:0', text: 'Pictures to match: show one beside the effect or pick its colors. Not part of the effect.' })));
   if (S.assets) {
-    const input = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: e => uploadRefs([...e.target.files]) });
-    body.append(h('div', { class: 'row', style: 'padding:0 14px' }, input, h('button', { class: 'btn', onclick: () => input.click() }, 'Add images')));
-  } else body.append(h('div', { class: 'empty', text: 'This browser will not save images for the page.' }));
+    const input = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: async e => announce([], await uploadRefs([...e.target.files])) });
+    rsec.append(h('div', { class: 'row', style: 'padding:0 14px' }, input, h('button', { class: 'btn', onclick: () => input.click() }, 'Add references')));
+  } else rsec.append(h('div', { class: 'empty', text: 'This browser will not save images for the page.' }));
   const grid = h('div', { class: 'refs' });
   for (const r of S.refs) {
     const beside = S.sideRef && S.sideRef.assetId === r.assetId, asBg = S.bg === 'ref' && S.bgRef && S.bgRef.assetId === r.assetId;
@@ -1251,11 +1277,13 @@ function tabRefs(body) {
         h('button', { class: 'btn small', onclick: () => openRef(r) }, 'Pick colors'),
         S.assets ? h('button', { class: 'btn small ghost danger', onclick: () => deleteRef(r) }, 'Remove') : null)));
   }
-  body.append(grid);
+  rsec.append(grid);
+  body.append(h('div', { 'data-drop': 'sprite' }, sec, sg), rsec);
 }
 // Sprites are kept small (max 256 px) and stored inline as PNG so the renderer and the model get them with
 // the rest of the effect in one read.
-async function addSprites(files) {
+async function addSprites(files, quiet) {
+  const made = [], used = new Set();
   for (const f of files) {
     try {
       const url = URL.createObjectURL(f);
@@ -1265,13 +1293,15 @@ async function addSprites(files) {
       const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.naturalWidth * sc)); c.height = Math.max(1, Math.round(im.naturalHeight * sc));
       const g = c.getContext('2d'); g.imageSmoothingEnabled = sc < 1; g.drawImage(im, 0, 0, c.width, c.height);
       const data = c.toDataURL('image/png');
-      if (data.length > 240000) { toast(f.name + ' is too detailed to store; try a smaller sprite.'); continue; }
+      if (data.length > 240000) { if (!quiet) toast(f.name + ' is too detailed to store; try a smaller sprite.'); continue; }
       let sid = f.name.replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'sprite';
-      while (S.sources[sid]) sid += '2';
+      while (S.sources[sid] || used.has(sid)) sid += '2'; // (the page learns of a new sprite a moment after it is saved)
+      used.add(sid);
       await item('src-' + sid).set({ kind: 'source', sid, name: f.name, data, w: c.width, h: c.height, createdAt: now(), t: now(), author: 'you' });
-      toast(`Added sprite ${sid}`);
+      made.push({ sid, id: 'src-' + sid, file: f });
     } catch (e) { toast('Could not add ' + f.name + ': ' + (e.code || e.message)); }
   }
+  return made;
 }
 async function decodeSources(items, into) {
   const next = {};
@@ -1304,14 +1334,79 @@ async function makeThumb(file) {
   } finally { URL.revokeObjectURL(url); }
 }
 async function uploadRefs(files) {
+  const made = [];
   for (const f of files) {
     try {
-      const thumb = await makeThumb(f).catch(() => null);
+      const thumb = await makeThumb(f).catch(() => null), id = newId('ref');
       const a = await S.assets.upload(f);
-      await item(newId('ref')).set({ kind: 'ref', assetId: a.id, name: f.name, caption: '', thumb, createdAt: now(), t: now(), author: 'you' });
-      toast(`Added ${f.name}. Use "Beside effect" to compare.`);
+      await item(id).set({ kind: 'ref', assetId: a.id, name: f.name, caption: '', thumb, createdAt: now(), t: now(), author: 'you' });
+      made.push({ id, assetId: a.id, file: f });
     } catch (e) { toast('Upload failed: ' + (e.code || e.message)); }
   }
+  return made;
+}
+// Say what the pictures became and where to find them. One picture can be turned into the other kind with one tap
+// (the guess below is only a guess), so nobody is asked anything before the picture lands.
+function announce(sprites, refs, lead = '') {
+  const n = sprites.length + refs.length; if (!n) { if (lead) toast(lead); return; }
+  const what = [sprites.length && (sprites.length === 1 ? `the sprite "${sprites[0].sid}"` : `${sprites.length} sprites`), refs.length && (refs.length === 1 ? 'a reference' : `${refs.length} references`)].filter(Boolean).join(' and ');
+  const it = n > 1 ? 'one' : 'it';
+  const hint = sprites.length && refs.length ? 'They are in Images.' : sprites.length ? `Pick ${it} as the Source of a Sprite layer.` : `Open Images to show ${it} beside the effect.`;
+  const x = sprites[0] || refs[0];
+  toast(`${lead}Added ${what}. ${hint}`, n === 1 ? { label: sprites.length ? 'Make it a reference' : 'Make it a sprite', run: () => retype(x) } : undefined);
+}
+async function retype(x) {
+  const toSprite = !x.sid;
+  const made = toSprite ? await addSprites([x.file]) : S.assets ? await uploadRefs([x.file]) : [];
+  if (!made.length) return; // it stays what it was; the failure said why
+  if (toSprite) await deleteRef(x); else await item(x.id).delete();
+  announce(toSprite ? made : [], toSprite ? [] : made);
+}
+// Art with see-through edges is meant to be drawn (a sprite); a picture with none (photo, screenshot) is something to look at.
+async function looksLikeSprite(f) {
+  if (f.type === 'image/jpeg') return false;
+  const url = URL.createObjectURL(f);
+  try {
+    const im = new Image(); im.src = url; await im.decode();
+    const n = 48, c = document.createElement('canvas'); c.width = c.height = n;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, n, n);
+    const d = g.getImageData(0, 0, n, n).data; let clear = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i] < 128) clear++;
+    return clear > n * n * 0.01;
+  } catch (e) { return false; } finally { URL.revokeObjectURL(url); }
+}
+async function dropImages(files, zone) {
+  const imgs = files.filter(f => /^image\//.test(f.type) || /\.(png|gif|jpe?g|webp|bmp|avif)$/i.test(f.name));
+  if (!imgs.length) { toast('Drop a picture: PNG, GIF, JPEG or WebP.'); return; }
+  if (!S.cur) { toast('The effect is still opening. Drop the picture again in a moment.'); return; }
+  if (S.overlay) { toast('Close this window first, then drop the picture.'); return; }
+  const sprites = [], refs = [];
+  let lead = imgs.length < files.length ? `Skipped ${files.length - imgs.length} that ${files.length - imgs.length > 1 ? 'are' : 'is'} not a picture. ` : '';
+  for (const f of imgs) {
+    const sprite = zone ? zone === 'sprite' : await looksLikeSprite(f);
+    if (S.db && sprite) {
+      const s = await addSprites([f], true);
+      if (s.length) { sprites.push(...s); continue; }
+      lead += 'Too detailed to draw as a sprite. ';
+    }
+    if (S.assets) refs.push(...await uploadRefs([f])); else toast('This browser will not save images for the page.');
+  }
+  announce(sprites, refs, lead);
+}
+// Drop pictures anywhere on the page. The Sprites and References parts of the Images tab take their own kind;
+// anywhere else the picture's own pixels decide.
+{
+  const hint = h('div', { id: 'dropHint', hidden: true }, h('div', {}, h('strong', { text: 'Drop to add' }), h('span', { class: 'muted', text: 'Art with see-through edges becomes a sprite; photos and screenshots become references.' })));
+  document.body.append(hint);
+  const files = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files'); // a layer being reordered is not a file
+  const zoneOf = e => e.target.closest && e.target.closest('[data-drop]');
+  let depth = 0, lit = null;
+  const light = z => { if (lit !== z) { if (lit) lit.classList.remove('dropon'); lit = z; if (lit) lit.classList.add('dropon'); } };
+  const done = () => { depth = 0; hint.hidden = true; light(null); };
+  document.addEventListener('dragenter', e => { if (!files(e)) return; e.preventDefault(); depth++; hint.hidden = false; });
+  document.addEventListener('dragover', e => { if (!files(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; light(zoneOf(e)); });
+  document.addEventListener('dragleave', e => { if (files(e) && --depth <= 0) done(); });
+  document.addEventListener('drop', e => { if (!files(e)) return; e.preventDefault(); const z = zoneOf(e), fl = [...e.dataTransfer.files]; done(); dropImages(fl, z && z.dataset.drop); });
 }
 async function deleteRef(r) {
   try {
@@ -1333,7 +1428,7 @@ function tabHistory(body) {
     const ul = h('ul', { class: 'diff', hidden: true }, changeItems(S.base, S.cur));
     now0.append(ul, h('div', { class: 'row' },
       h('button', { class: 'btn small', onclick: e => { ul.hidden = !ul.hidden; e.currentTarget.textContent = ul.hidden ? 'Show edits' : 'Hide edits'; } }, 'Show edits'),
-      S.baseVersion ? h('button', { class: 'btn small', onclick: () => { S.cur = FX.normalizeEffect(S.base); if (S.sel && !layerById(S.sel)) S.sel = null; edited(); toast(`Back to v${S.baseVersion}.`, { label: 'Undo', run: () => undo() }); } }, `Discard edits (back to v${S.baseVersion})`) : null,
+      S.baseVersion ? h('button', { class: 'btn small', onclick: () => { S.cur = FX.normalizeEffect(S.base); if (S.sel && !layerById(S.sel)) S.sel = null; edited(); toast(`Back to v${S.baseVersion}.`, { label: 'Undo', run: undoOnce() }); } }, `Discard edits (back to v${S.baseVersion})`) : null,
       S.db ? h('button', { class: 'btn small primary', onclick: saveNow }, `Save as v${S.baseVersion + 1}`) : null));
   }
   body.append(now0);
@@ -1368,7 +1463,7 @@ function tabHistory(body) {
       v.message ? h('div', { class: 'txt', text: v.message }) : null,
       details,
       h('div', { class: 'row' },
-        isCur ? null : h('button', { class: 'btn small primary', onclick: () => { S.cur = FX.normalizeEffect(v.effect); if (S.sel && !layerById(S.sel)) S.sel = null; edited(); toast(`Now showing v${v.version}. Undo brings back what you had.`, { label: 'Undo', run: () => undo() }); } }, 'Go back to this'),
+        isCur ? null : h('button', { class: 'btn small primary', onclick: () => { S.cur = FX.normalizeEffect(v.effect); if (S.sel && !layerById(S.sel)) S.sel = null; edited(); toast(`Now showing v${v.version}. Undo brings back what you had.`, { label: 'Undo', run: undoOnce() }); } }, 'Go back to this'),
         isCur ? null : h('button', { class: 'btn small', onclick: () => openCompare({ title: `v${v.version} and current`, viewOnly: true, options: [{ key: 'v' + v.version, label: v.message || ago(v.savedAt), effect: FX.normalizeEffect(v.effect) }, { key: 'Now', label: n ? 'your current edits' : 'v' + S.baseVersion, effect: FX.normalizeEffect(clean(S.cur)) }] }) }, 'Compare with current'),
         h('button', { class: 'btn small ghost', onclick: e => { details.hidden = !details.hidden; e.currentTarget.textContent = details.hidden ? 'What changed' : 'Hide'; } }, 'What changed'))));
   });
@@ -1703,8 +1798,8 @@ function applyAskOption(base, o, why) {
 }
 // ---- what the in-page model can see: compact brightness maps, stats, and a contact sheet image
 const RAMP = ' .:-=+*#%@';
-function frameLook(effect, f) {
-  const r = FX.renderFrame(effect, f, { sources: SRC() }), N = r.size, d = r.data, cols = 32, rows = 16;
+function frameLook(effect, f, src) {
+  const r = FX.renderFrame(effect, f, { sources: src }), N = r.size, d = r.data, cols = 32, rows = 16;
   let cov = 0, wr = 0, wg = 0, wb = 0, wa = 0;
   for (let i = 0; i < d.length; i += 4) { const a = d[i + 3] / 255; if (a > 0.1) cov++; wr += d[i] * a; wg += d[i + 1] * a; wb += d[i + 2] * a; wa += a; }
   const lines = [];
@@ -1724,18 +1819,19 @@ function frameLook(effect, f) {
 const straight8 = prem => { const o = new Uint8ClampedArray(prem.length); for (let i = 0; i < prem.length; i += 4) { const a = Math.min(1, prem[i + 3]); if (a <= 0) continue; o[i] = Math.min(1, prem[i] / a) * 255 + 0.5; o[i + 1] = Math.min(1, prem[i + 1] / a) * 255 + 0.5; o[i + 2] = Math.min(1, prem[i + 2] / a) * 255 + 0.5; o[i + 3] = a * 255 + 0.5; } return o; };
 function sampleFrames(F, n) { const k = Math.min(n, F), out = []; for (let i = 0; i < k; i++) out.push(Math.round(i * F / k)); return out; }
 // Hard lines that stay put (seams), with the layer that draws each and, for sprite layers, where it sits in the sprite.
-function seamsOf(effect) {
-  const e = FX.normalizeEffect(effect), all = [], per = {};
+async function seamsOf(effect, srcs = SRC()) {
+  const e = FX.normalizeEffect(effect), all = [], per = {}; // (the job's sprites, taken now: the rest runs after yields)
   let N = 0;
   for (const f of sampleFrames(e.canvas.frames, 8)) {
-    const r = FX.renderLayers(e, f, { sources: SRC() }); N = r.size;
+    await yieldNow();
+    const r = FX.renderLayers(e, f, { sources: srcs }); N = r.size;
     all.push(straight8(FX.flatten(r.size, r.layers, null)));
     for (const L of r.layers) (per[L.id] = per[L.id] || []).push(straight8(L.buf));
   }
   const u = v => +(v / N * 2 - 1).toFixed(2);
   return FX.findSeams(all, N).map(sm => {
     const by = Object.keys(per).filter(id => FX.findSeams(per[id], N, { ratio: 1.5, max: 12 }).some(x => x.dir === sm.dir && Math.abs(x.at - sm.at) <= 1)).map(id => {
-      const l = e.layers.find(x => x.id === id), src = l && l.params.source && SRC()[l.params.source];
+      const l = e.layers.find(x => x.id === id), src = l && l.params.source && srcs[l.params.source];
       if (!src || (l.type === 'cycle' && Math.round(l.params.mode || 0) !== 0)) return id;
       const sz = Math.max(src.w / ((src.grid && src.grid.cols) || 1), src.h / ((src.grid && src.grid.rows) || 1)), sc = l.params.scale || 1;
       const off = sm.dir === 'row' ? (l.params.offsetY || 0) : (l.params.offsetX || 0), v = (sm.at / N - 0.5 - off * 0.5) / sc + 0.5;
@@ -1764,20 +1860,21 @@ function lookCloser(base, input) {
   return { frame: f, size: N, from: { x: x0, y: y0 }, colors: rows.join('\n'), layers: r.layers.map((L, k) => `${letters[k]}=${L.id}`).join(' '), drawnBy: owners.join('\n') };
 }
 function lookFrames(effect) { const F = effect.canvas.frames; return [0, Math.round(F / 4), Math.round(F / 2), Math.round(F * 3 / 4)]; }
-function previewReport(base, option) {
-  const why = [], x = applyAskOption(base, option || {}, why);
+async function previewReport(base, option) {
+  const why = [], srcs = SRC(), x = applyAskOption(base, option || {}, why);
   if (!x) return { changes: [], ignored: why, note: 'This option changes nothing that the page accepts.' };
   const shaderErrors = x.effect.layers.filter(l => l.type === 'shader').map(l => [l.id, FXGPU.check(l.params.code)]).filter(e => e[1]).map(([id, m]) => `${id}: ${m}`);
   const deadSliders = x.effect.layers.filter(l => l.type === 'shader').flatMap(l => {
     const nm = String(l.params.names || '').split(',').map(n => n.trim());
     return FXGPU.unreadSliders(l.params).filter(k => nm['abcd'.indexOf(k)]).map(k => `${l.id}: slider "${nm['abcd'.indexOf(k)]}" (u_${k}) is named but the code never reads u_${k}, so it does nothing: use it or drop its name`);
   });
-  const e = FX.normalizeEffect(x.effect);
+  const e = FX.normalizeEffect(x.effect), frames = [];
+  for (const f of lookFrames(e)) { await yieldNow(); frames.push(frameLook(e, f, srcs)); }
   return {
     changes: changeLines(base, x.effect), ignored: why, shaderErrors, deadSliders,
     layers: e.layers.map(l => `${l.id} (${l.type}${l.blend !== FX.TYPES[l.type].blend ? ', ' + l.blend : ''})`).join(' < '),
-    frames: lookFrames(e).map(f => frameLook(e, f)),
-    seams: seamsOf(e).map(x => `${x.line}: ${x.strength}; drawn by ${x.drawnBy.join(', ') || 'the layers together'}`),
+    frames,
+    seams: (await seamsOf(e, srcs)).map(x => `${x.line}: ${x.strength}; drawn by ${x.drawnBy.join(', ') || 'the layers together'}`),
   };
 }
 const fmtV = v => (v === undefined || v === null ? '-' : typeof v === 'number' ? String(+v.toFixed(3)) : String(v).length > 28 ? '(code)' : String(v));
@@ -1785,31 +1882,33 @@ function changeLines(a, b) {
   return FX.diff(a, b).map(d => typeof d.to === 'string' && /^added/.test(d.to) ? `+ ${d.path} ${d.to.slice(5)}` : d.to === 'removed' ? `- ${d.path}` : `${d.path}: ${fmtV(d.from)} → ${fmtV(d.to)}`);
 }
 async function contactSheet(effect) {
-  const e = FX.normalizeEffect(effect), fr = lookFrames(e), N = 160, c = document.createElement('canvas');
+  const e = FX.normalizeEffect(effect), fr = lookFrames(e), srcs = SRC(), N = 160, c = document.createElement('canvas');
   c.width = N * fr.length; c.height = N;
   const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
-  fr.forEach((f, i) => {
-    const r = FX.renderFrame(e, f, { bg: [0, 0, 0], sources: SRC() }), t = document.createElement('canvas'); t.width = t.height = r.size;
+  for (const [i, f] of fr.entries()) {
+    await yieldNow();
+    const r = FX.renderFrame(e, f, { bg: [0, 0, 0], sources: srcs }), t = document.createElement('canvas'); t.width = t.height = r.size;
     t.getContext('2d').putImageData(new ImageData(r.data, r.size, r.size), 0, 0);
     g.imageSmoothingEnabled = e.canvas.mode !== 'pixel'; g.drawImage(t, i * N, 0, N, N);
-  });
+  }
   return new Promise(res => c.toBlob(b => res(b), 'image/png'));
 }
 // One sheet of every option as it renders: a row each (A = now, then B, C…), four moments left to right.
 async function optionSheet(base, opts) {
-  const rows = [{ key: 'A', label: 'Now', effect: base }].concat(opts), N = 128, L = 18, c = document.createElement('canvas');
+  const srcs = SRC(), rows = [{ key: 'A', label: 'Now', effect: base }].concat(opts), N = 128, L = 18, c = document.createElement('canvas');
   c.width = N * 4; c.height = (N + L) * rows.length;
   const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
   g.font = '13px sans-serif'; g.textBaseline = 'top';
-  rows.forEach((row, r) => {
+  for (const [r, row] of rows.entries()) {
     const e = FX.normalizeEffect(row.effect), y = r * (N + L);
     g.fillStyle = '#ddd'; g.fillText(row.key + '  ' + String(row.label).slice(0, 60), 4, y + 3);
-    lookFrames(e).forEach((f, i) => {
-      const fr = FX.renderFrame(e, f, { bg: [0, 0, 0], sources: SRC() }), t = document.createElement('canvas'); t.width = t.height = fr.size;
+    for (const [i, f] of lookFrames(e).entries()) {
+      await yieldNow();
+      const fr = FX.renderFrame(e, f, { bg: [0, 0, 0], sources: srcs }), t = document.createElement('canvas'); t.width = t.height = fr.size;
       t.getContext('2d').putImageData(new ImageData(fr.data, fr.size, fr.size), 0, 0);
       g.imageSmoothingEnabled = e.canvas.mode !== 'pixel'; g.drawImage(t, i * N, y + L, N, N);
-    });
-  });
+    }
+  }
   return new Promise(res => c.toBlob(b => res(b), 'image/png'));
 }
 function dataUrlBlob(u) { const [h0, b64] = String(u).split(','); const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: (/data:([^;]+)/.exec(h0) || [])[1] || 'image/jpeg' }); }
@@ -1958,7 +2057,20 @@ async function agentCall(input, signal) {
   throw Object.assign(new Error('no agent'), { code: 'agent_missing' });
 }
 const blobB64 = b => new Promise((res, rej) => { const f = new FileReader(); f.onload = () => res({ mediaType: b.type || 'image/png', data: String(f.result).split(',')[1] }); f.onerror = rej; f.readAsDataURL(b); });
-const sleepFor = (ms, signal) => new Promise((res, rej) => { const t = setTimeout(res, ms); if (signal) signal.addEventListener('abort', () => { clearTimeout(t); rej(Object.assign(new Error('cancelled'), { code: 'cancelled' })); }, { once: true }); });
+// A worker's timers are not slowed in a hidden tab, so the poll for an agent's answer keeps its pace there too.
+const workerSleep = (() => {
+  let w, n = 0; const waits = new Map();
+  return ms => new Promise(res => {
+    if (w === undefined) try { w = new Worker(URL.createObjectURL(new Blob(['onmessage=e=>setTimeout(()=>postMessage(e.data[0]),e.data[1])']))); w.onmessage = e => { const f = waits.get(e.data); waits.delete(e.data); if (f) f(); }; } catch (e) { w = null; }
+    if (!w) return setTimeout(res, ms);
+    waits.set(++n, res); w.postMessage([n, ms]);
+  });
+})();
+const sleepFor = (ms, signal) => new Promise((res, rej) => {
+  const stop = () => rej(Object.assign(new Error('cancelled'), { code: 'cancelled' }));
+  if (signal) signal.addEventListener('abort', stop, { once: true });
+  workerSleep(ms).then(() => { if (signal) signal.removeEventListener('abort', stop); res(); });
+});
 function parseAnswer(a) {
   if (a && typeof a === 'object') return a;
   const t = String(a || ''), i = t.indexOf('{'), j = t.lastIndexOf('}');
@@ -2024,7 +2136,7 @@ async function askOnce(job) {
   const phone = matchMedia('(pointer: coarse)').matches;
   job.tier = (!lim.modelTiers || lim.modelTiers.includes('complex')) && (job.awake || !phone) ? 'complex' : 'default';
   cx.tools = !!lim.tools; cx.see = (!builtin || !!lim.see) && cx.tools; cx.sees = '';
-  try { cx.seams = inCx(cx, () => seamsOf(started)); } catch (e) { cx.seams = []; }
+  try { cx.seams = await inCx(cx, () => seamsOf(started)); } catch (e) { cx.seams = []; }
   const tools = [];
   if (lim.tools) {
     let n = 0;
@@ -2038,14 +2150,14 @@ async function askOnce(job) {
     tools.push({ name: 'preview_option',
       description: 'Applies one option (the same JSON shape as an option in your answer) to the current effect and renders it. Returns: changes applied, suggestions ignored and why, custom-shader compile errors, the layer order, and for frames 0, 1/4, 1/2, 3/4: coverage, mean color, and a 32x16 brightness map (" .:-=+*#%@" dark to bright; the frame is square, each character twice as tall as wide). Also lists seams.',
       inputSchema: { type: 'object', properties: { option: { type: 'object', description: 'One option: {label, patch, add, remove, move}' } }, required: ['option'] },
-      execute: async input => { n++; setJob(job, `${who(job)} is trying its ideas… (${n} preview${n > 1 ? 's' : ''})`); await new Promise(r => setTimeout(r, 0));
-        const rep = inCx(cx, () => previewReport(started, input && input.option));
+      execute: async input => { n++; setJob(job, `${who(job)} is trying its ideas… (${n} preview${n > 1 ? 's' : ''})`); await yieldNow();
+        const rep = await inCx(cx, () => previewReport(started, input && input.option));
         if (rep.changes.length && !(rep.shaderErrors || []).length) addDraft(job, cx, started, input.option);
         return Object.assign(rep, nudge()); } },
     { name: 'look_closer',
       description: 'Exact pixels of a small area of one frame (up to 16x16): hex colors ("......" where transparent) and a letter per pixel for the layer that draws it, with the letter legend. Coordinates are frame pixels from the top-left; reports give the frame size. Pass "option" to look at an option instead of the current effect.',
       inputSchema: { type: 'object', properties: { frame: { type: 'integer' }, x: { type: 'integer' }, y: { type: 'integer' }, w: { type: 'integer', description: 'width, max 16' }, h: { type: 'integer', description: 'height, max 16' }, option: { type: 'object' } }, required: ['frame', 'x', 'y'] },
-      execute: async input => { setJob(job, `${who(job)} is looking closely at the pixels…`); await new Promise(r => setTimeout(r, 0)); return Object.assign(inCx(cx, () => lookCloser(started, input || {})), nudge()); } });
+      execute: async input => { setJob(job, `${who(job)} is looking closely at the pixels…`); await yieldNow(); return Object.assign(inCx(cx, () => lookCloser(started, input || {})), nudge()); } });
     if (cx.see) tools.push({ name: 'see_option',
       description: 'Renders one option (same JSON shape as an option in your answer) and returns the image: a row for the effect as it is now, then a row for the option; frames 0, 1/4, 1/2 and 3/4 left to right, over black. Omit option to see the effect as it is now.',
       inputSchema: { type: 'object', properties: { option: { type: 'object' } } },
@@ -2176,6 +2288,8 @@ async function runAsk(again) {
   let wl = null; try { wl = navigator.wakeLock ? await Promise.race([navigator.wakeLock.request('screen'), new Promise((_, n) => setTimeout(n, 1500))]) : null; } catch (e) { wl = null; } // keeps the screen on, where the app allows it
   job.awake = !!wl;
   const end = (msg, actions) => { job.end = { msg, actions: actions || [] }; renderJobs(true); };
+  // While the job runs, hold a Web Lock: a tab that holds one is not put to sleep by the browser while it is hidden.
+  let unlock = () => {}; if (navigator.locks) { const held = new Promise(r => { unlock = r; }); navigator.locks.request('haifx-ask-' + id, () => held).catch(() => {}); }
   try {
     let out = null;
     for (let attempt = 0; !out; attempt++) {
@@ -2225,7 +2339,7 @@ async function runAsk(again) {
       { label: 'Ask again', run: () => { S.jobs.delete(id); runAsk({ id, text, base: started, backend, kind: job.kind, prior: cx.prior }); } },
       { label: buildLabel(), run: () => { S.jobs.delete(id); renderJobs(true); buildIt({ id, text, base: started }); } }]);
   } finally {
-    clearInterval(beat);
+    clearInterval(beat); unlock();
     document.removeEventListener('visibilitychange', onVis);
     if (wl) wl.release().catch(() => {});
     if (job.eid === EID) renderChoiceBar();
@@ -2286,6 +2400,8 @@ function trackUndo() {
   if (S.snap !== undefined && s !== S.snap) { S.undo.push({ snap: S.snap, at: Date.now() }); if (S.undo.length > 60) S.undo.shift(); S.redo = []; }
   S.snap = s;
 }
+// A toast's Undo takes back its own edit, not whatever came last (the toast may have stayed a while).
+function undoOnce() { const top = S.undo[S.undo.length - 1]; return () => S.undo[S.undo.length - 1] === top ? undo() : toast('You edited since then. Step back from History.'); }
 function resetUndo() { S.undo = []; S.redo = []; S.snap = snapOf(); updateUndo(); }
 function stepTo(snap) { S.cur = FX.normalizeEffect(JSON.parse(snap)); S.snap = snapOf(); if (S.sel && !layerById(S.sel)) S.sel = null; }
 function undo(n = 1) {
@@ -2457,13 +2573,14 @@ if (window.visualViewport) {
 }
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { closeComposer(); closeOverlay(); return; }
-  if (e.target.closest('input, textarea, select')) return;
   const mod = e.ctrlKey || e.metaKey, k = (e.key || '').toLowerCase();
+  // undo/redo work from a slider or toggle too; only a box you type in keeps its own undo
+  if (e.target.closest(mod && (k === 'z' || k === 'y') ? FIELD : 'input, textarea, select')) return;
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && k === 'y') { e.preventDefault(); redo(); return; }
   const ov = S.overlay;
   if (ov && ov.kind === 'compare' && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && ov.body.scrollHeight <= ov.body.clientHeight) { e.preventDefault(); ov.flip(e.key === 'ArrowDown' ? 1 : -1); return; }
-  if (e.key === ' ') { e.preventDefault(); setPlaying(!S.playing); }
+  if (e.key === ' ') { if (e.target.closest('button, summary, a')) return; e.preventDefault(); setPlaying(!S.playing); } // on a button, Space presses it
   else if (e.key === 'ArrowLeft') { setPlaying(false); setFrame(S.frame - 1); }
   else if (e.key === 'ArrowRight') { setPlaying(false); setFrame(S.frame + 1); }
 });
@@ -2571,10 +2688,10 @@ function openGallery(o) {
   const build = h('button', { class: 'btn ai', title: S.sample || S.mcp ? '' : 'Needs a model for Ask (Settings)', onclick: async () => {
     if (!S.sample && !S.mcp) { openSettings('Building from a description needs a model: set up your own agent (any model), or add an Anthropic API key.'); return; }
     const t = desc.value.trim(); if (!t) { desc.focus(); return; }
-    build.disabled = true; createEffect(nameOf(t), await startOf(), {}, 'New effect: ' + t, t, null, newIn);
+    build.disabled = true; await createEffect(nameOf(t), await startOf(), {}, 'New effect: ' + t, t, null, newIn); build.disabled = false; // createEffect says why when it fails
   } }, 'Build it');
   const newPanel = h('div', { class: 'gnew' }, desc, h('div', { class: 'row' }, build,
-    h('button', { class: 'btn', onclick: async e => { e.target.disabled = true; createEffect('Untitled', await startOf(), {}, 'Blank effect', '', null, newIn); } }, 'Start blank')));
+    h('button', { class: 'btn', onclick: async e => { const b = e.currentTarget; b.disabled = true; await createEffect('Untitled', await startOf(), {}, 'Blank effect', '', null, newIn); b.disabled = false; } }, 'Start blank')));
   const toggleNew = gid => { showNew = !(showNew && newIn === gid); newIn = gid; render(); if (showNew) desc.focus(); };
   // New group
   const gName = h('input', { class: 'tin', 'aria-label': 'Group name', placeholder: 'Name: "Ember Knight", "Space shooter UI"' });
@@ -2740,7 +2857,7 @@ function syncGroupItem() {
   groupSyncT = setTimeout(() => {
     if (!S.db || !S.itemsLoaded || !S.effectsLoaded || !S.groupsLoaded || S.deleting) return;
     const g = groupOf(EID), key = g ? g.id : '';
-    if (key !== S.myGroupKey) { S.myGroupKey = key; if (S.tab === 'edit' || S.tab === 'colors') renderTabs(); }
+    if (key !== S.myGroupKey) { S.myGroupKey = key; if (S.tab === 'edit' || S.tab === 'colors') renderTabs(true); }
     const have = S.groupItem || null;
     if (!g) { if (have) { S.groupItem = null; item('group').delete().catch(() => {}); } return; }
     const doc = { kind: 'group', gid: g.id, name: g.name, direction: g.direction, colors: g.colors, members: membersOf(g.id).filter(x => x.id !== EID).map(x => ({ id: x.id, name: x.name })) };
@@ -2875,7 +2992,7 @@ async function boot() {
       .map(g => ({ id: g.id, name: String(g.name || g.id), direction: String(g.direction || ''), colors: g.colors && typeof g.colors === 'object' ? g.colors : {}, createdAt: g.createdAt, t: g.t }));
     S.groupsLoaded = true;
     fillEffects(); syncGroupItem();
-    if (S.tab === 'colors' || S.tab === 'edit') renderTabs();
+    if (S.tab === 'colors' || S.tab === 'edit') renderTabs(true);
   }, () => {});
   await first;
   subscribeItems();
@@ -2943,7 +3060,7 @@ function subscribeItems() {
     const srcItems = all.filter(i => i.kind === 'source' && /^data:image\//.test(i.data || ''));
     if (srcItems.map(i => i.id + i.t).join() !== S.sourceItems.map(i => i.id + i.t).join()) {
       S.sourceItems = srcItems;
-      decodeSources(srcItems, true).then(next => { if (gen !== loadGen) return; S.sources = next; rerender(); if (S.tab === 'refs' || S.tab === 'edit') renderTabs(); });
+      decodeSources(srcItems, true).then(next => { if (gen !== loadGen) return; S.sources = next; rerender(); if (S.tab === 'refs' || S.tab === 'edit') renderTabs(true); });
     }
     const last = replies[replies.length - 1];
     if (last && tOf(last) > seenReply) {
@@ -2981,7 +3098,7 @@ function subscribeItems() {
       syncGroupItem();
       if (PENDING_ASK && (S.sample || S.mcp)) { $('askText').value = PENDING_ASK; PENDING_ASK = ''; try { history.replaceState(null, '', '#' + EID); } catch (e) {} setTimeout(runAsk, 50); }
     }
-    renderTabs(); drawPins(); renderChoiceBar(); renderAskNotice();
+    renderTabs(true); drawPins(); renderChoiceBar(); renderAskNotice();
   }, err => { clearTimeout(loading); banner(h('span', { text: 'Saved versions are unavailable right now (' + err.code + '). Edits stay in this tab.' })); });
 }
 // a handle for tools and tests (tools/check.mjs drives the Studio through it)
