@@ -84,7 +84,10 @@ float lumi(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
   // layer's code, so it sees the layer's own uniforms: the artist turns, tilts, zooms and pans with sliders
   // (and a game can set the same uniforms). Orthographic, so tilt 35.264 + turn 45 is true isometric.
   // World: x right, y up, z toward the viewer at turn 0 / tilt 0; 1 unit = half the frame at zoom 1.
+  // Also in this preamble: below(uv), the layers under a custom shader (a macro, so an engine only sees the sampler
+  // in shaders that call it).
   const CAM = `
+#define below(q) texture(b_below, q)
 mat3 camBasis() {
   float yw = (u_camYaw + 360.0 * u_camSpin * u_phase) * PI / 180.0, pt = u_camPitch * PI / 180.0;
   float cy = cos(yw), sy = sin(yw), cp = cos(pt), sp = sin(pt);
@@ -109,7 +112,10 @@ float opSmin(float a, float b, float k) { float h = clamp(0.5 + 0.5 * (b - a) / 
 `;
   const CAM_LINES = CAM.split('\n').length;
   // A custom shader is a camera layer when its code calls the camera (no switch): the effect's camera then reaches it.
-  const usesCamera = p => /\b(cam(Origin|Dir|Basis|Project)|u_cam[A-Za-z]+)\b/.test(String((p && p.code) || '').replace(/\/\/.*|\/\*[\s\S]*?\*\//g, ''));
+  const bare = p => String((p && p.code) || '').replace(/\/\/.*|\/\*[\s\S]*?\*\//g, ''); // code without comments
+  const usesCamera = p => /\b(cam(Origin|Dir|Basis|Project)|u_cam[A-Za-z]+)\b/.test(bare(p));
+  // Likewise a custom shader reads the layers under it when its code calls below() (or names the sampler itself).
+  const codeReadsBelow = p => /\b(below\s*\(|b_below\b)/.test(bare(p));
 
   // A sprite source is fitted inside the frame, centered, then scaled/offset/rotated by the layer.
   const SRC =(name, premulInShader, flipV) => `
@@ -681,7 +687,7 @@ vec4 fx(vec2 uv) {
 }`,
     },
     shader: {
-      label: 'Custom shader', blend: 'normal', custom: true, usesCamera,
+      label: 'Custom shader', blend: 'normal', custom: true, usesCamera, codeReadsBelow,
       cost: p => 4,
       params: [
         P('code', 'Shader code', 'code', `// A-D are the sliders (0..1); colors A-C come from the palette.
@@ -707,7 +713,7 @@ vec4 fx(vec2 uv) {
         P('camZoom', 'Zoom', 'num', 1, { min: 0.2, max: 4, step: 0.01, group: CM, cam: 1 }),
         P('camPanX', 'Pan X', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: CM, cam: 1 }), P('camPanY', 'Pan Y', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: CM, cam: 1 }),
       ],
-      guide: `custom shader layer (type "shader"): params.code is GLSL ES 3.00 defining vec4 fx(vec2 uv), returning PREMULTIPLIED rgba (rgb already multiplied by alpha). uv is 0..1, y down; P(uv) gives -1..1 (u). Uniforms: u_a u_b u_c u_d (sliders 0..1; name them in params.names, e.g. "Radius,Width,Speed,Glow"), u_colorA u_colorB u_colorC (vec3), u_time (s), u_frame, u_frames, u_phase (0..1 over the effect), u_size (px), u_seed, u_loop, u_tile. Library: PI, h21(vec2)->0..1 hash, h22(vec2)->vec2, vnoise(vec2 p, vec2 per), fbm(vec2 p, vec2 per, int octaves), ridge(p, per, oct), worley(p, per), PER(cells) (per = PER(n) tiles when the effect tiles, else vec2(4096.0)), rot2(angle)->mat2, sdSeg(p, a, b), ease(id, t), loopT() (phase if looping else seconds; use whole-number multiples of 2*PI*loopT() to loop seamlessly), lumi(vec3). Rules (or Godot/Defold builds break): float literals everywhere (1.0 not 1, vec2(1.0, 0.0)), no implicit int/float mixing, no global variables except const, no texture reads, hash with h21/h22 (never fract(sin(...))), loops with constant bounds (break early for variable counts). Helper functions may be defined above fx.
+      guide: `custom shader layer (type "shader"): params.code is GLSL ES 3.00 defining vec4 fx(vec2 uv), returning PREMULTIPLIED rgba (rgb already multiplied by alpha). uv is 0..1, y down; P(uv) gives -1..1 (u). Uniforms: u_a u_b u_c u_d (sliders 0..1; name them in params.names, e.g. "Radius,Width,Speed,Glow"), u_colorA u_colorB u_colorC (vec3), u_time (s), u_frame, u_frames, u_phase (0..1 over the effect), u_size (px), u_seed, u_loop, u_tile. Library: PI, h21(vec2)->0..1 hash, h22(vec2)->vec2, vnoise(vec2 p, vec2 per), fbm(vec2 p, vec2 per, int octaves), ridge(p, per, oct), worley(p, per), PER(cells) (per = PER(n) tiles when the effect tiles, else vec2(4096.0)), rot2(angle)->mat2, sdSeg(p, a, b), ease(id, t), loopT() (phase if looping else seconds; use whole-number multiples of 2*PI*loopT() to loop seamlessly), lumi(vec3). Rules (or Godot/Defold builds break): float literals everywhere (1.0 not 1, vec2(1.0, 0.0)), no implicit int/float mixing, no global variables except const, no texture reads except below(q), hash with h21/h22 (never fract(sin(...))), loops with constant bounds (break early for variable counts). Helper functions may be defined above fx. READING WHAT IS UNDERNEATH: below(q) is the PREMULTIPLIED color of the layers under this one at uv q (y down; outside 0..1 repeats the border pixel; do not name your own function below). Calling it makes the layer rework them (its blend becomes replace by itself and Wrap is off), so return the whole picture: below(uv) wherever nothing changes. Use it for heat haze, lenses and magnifiers, warps and portals, frosted or tinted glass, glitches, freezing or petrifying what is below (shatter already does broken glass, ripple rings in water, reflect a mirrored surface). It sees only this effect's layers, never the game's screen, and Defold bakes such a layer with everything under it, so read below only when the look needs it.
 3D / camera (a model seen from any angle: ray-march SDFs, or draw 2D shapes at projected points): write the layer's code against the camera (camOrigin, camDir, camBasis or camProject) whenever the artist asks for a camera, 3D, a turn, tilt, spin, zoom, isometric or top-down view: a layer whose code uses them is seen through the camera by itself (no switch to set), and a layer that does not is flat and ignores it. The camera belongs to the EFFECT, not the layer: every layer that uses it shares it, and its sliders sit under the preview. Set it with canvas.camYaw / canvas.camPitch (degrees), canvas.camSpin (turns over the effect, to hundredths: whole numbers loop exactly, fractions do not), canvas.camZoom, canvas.camPanX / canvas.camPanY, so never write your own rotation for the view. World: x right, y up, z toward the viewer, 1 unit = half the frame, the object near the origin. Orthographic helpers: camOrigin(uv) + camDir() give the ray of a pixel (march t from 0 to 16); camProject(vec3) gives where a world point lands in P() units (y down: length(P(uv) - camProject(w))); camBasis() columns are right, up, toward-camera. sdBox3(p, halfSize), sdCylY(p, radius, halfHeight), sdSphere(p, r), sdCapsule(p, a, b, r), sdRoundBox3(p, halfSize, rounding) are SDFs and opSmin(a, b, k) a smooth union (do not define your own helpers with these names; the layer will not compile); write your own map(vec3). For an isometric look set canvas.camYaw=45 and canvas.camPitch=35.264 (pixel-art 2:1: 26.565) and name nothing else; to show tops, roofs and floors, model them in 3D, never squash a 2D picture. Pattern: float map(vec3 p) { return min(sdBox3(p, vec3(0.5, 0.2, 0.5)), sdCylY(p - vec3(0.0, 0.4, 0.0), 0.2, 0.2)); } vec4 fx(vec2 uv) { vec3 ro = camOrigin(uv), rd = camDir(); float t = 0.0, md = 1e3; bool hit = false; for (int i = 0; i < 64; i++) { float d = map(ro + rd * t); md = min(md, d); if (d < 0.002) { hit = true; break; } t += d; if (t > 16.0) break; } float px = 2.0 / (u_size * max(u_camZoom, 0.05)); float a = hit ? 1.0 : clamp(1.0 - md / px, 0.0, 1.0); if (a <= 0.0) return vec4(0.0); vec3 p = ro + rd * t; vec2 e = vec2(0.002, 0.0); vec3 n = normalize(vec3(map(p + e.xyy) - map(p - e.xyy), map(p + e.yxy) - map(p - e.yxy), map(p + e.yyx) - map(p - e.yyx))); float l = 0.35 + 0.65 * max(dot(n, normalize(vec3(-0.5, 0.8, 0.6))), 0.0); return vec4(mix(u_colorC, u_colorA, l) * a, a); } Keep the step count low (32-64) and the shape simple: the layer runs live in the game.`,
     },
     gradient: {
@@ -791,6 +797,170 @@ vec4 fx(vec2 uv) {
   r.rgb = mix(r.rgb, u_colorTint * r.a, u_tint);
   float fa = (1.0 - smoothstep(0.0, u_fade * 0.5, dy)) * u_opacity;
   return base * (1.0 - fa * u_onto * r.a) + r * fa * (u_onto + (1.0 - u_onto) * (1.0 - base.a));
+}`,
+    },
+    shatter: {
+      label: 'Shatter (glass, mirror)', blend: 'replace', readsBelow: true,
+      cost: p => p.fall > 0 ? 30 : 5,
+      guide: `shatter layer (type "shatter", reads below): a broken mirror or glass pane. It cuts everything BELOW it into long wedge shards: uneven radial cracks (spokes) race out from the impact (cx, cy), cross cracks (rings = share of them present; first at inner, spaced by growth) follow, and each shard then tilts, so its piece of the image below is shifted (strength), twisted, magnified (zoom) and color split (dispersion) differently from its neighbors. Cracks are beveled glass edges (edge, crack), some shards fall out to a dark backing (missing, colorBack), the impact is crushed to powder (crush), shards tilted toward lightAngle get a sheen (glint). To make the glass COME DOWN set fall (share of the shards that drop, 1 = all): after the break completes (+ fallDelay frames) each lets go at random within fallSpread frames, tumbles (fallSpin) out of the frame carrying its own piece of the picture (fallTime frames for one frame height) and leaves colorBack where it was (set a black palette color for an empty void); give the canvas enough frames for start + duration + fallDelay + fallSpread + 1.5 * fallTime. Plays once only (not in loops). Never fake falling or missing pieces with another layer: it cannot know where these shards are. The effect only reads as a broken mirror when the layers BELOW show a clear picture with shapes and lines (a sprite is best: the artist can add their picture under Images → Add sprites; a reference is not part of the effect), so do not put it over plain haze or glows, and do not add big glows that hide the impact. Subtle looks real: strength about 4% of the canvas size in px, dispersion under 1, crack about 1. For a broken pane use this layer rather than writing one in a shader.`,
+      params: [
+        P('start', 'Start', 'frame', 0, { min: 0, max: 120, group: T }), P('duration', 'Duration', 'frame', 14, { min: 1, max: 240, help: 'Frames for the break to spread to its full reach.', group: T }),
+        P('cx', 'Impact X', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: SH }), P('cy', 'Impact Y', 'num', 0, { min: -1, max: 1, step: 0.01, unit: 'u', group: SH }),
+        P('reach', 'Reach', 'num', 1.8, { min: 0.1, max: 2.8, step: 0.01, unit: 'u', help: 'How far from the impact the glass breaks; beyond it the glass stays whole.', group: SH }),
+        P('spokes', 'Radial cracks', 'int', 11, { min: 5, max: 24, group: SH }),
+        P('rings', 'Cross cracks', 'num', 0.65, { min: 0, max: 1, step: 0.01, help: 'Share of the cross cracks that are there. Fewer leaves longer, sharper shards.', group: SH }),
+        P('inner', 'Center shard size', 'num', 0.13, { min: 0.02, max: 0.4, step: 0.005, unit: 'u', group: SH }),
+        P('growth', 'Cross crack spacing', 'num', 1.7, { min: 1.15, max: 2.5, step: 0.01, help: 'How much farther out each cross crack is than the one inside it.', group: SH }),
+        P('jitter', 'Irregularity', 'num', 0.8, { min: 0, max: 1, step: 0.01, group: SH }),
+        P('missing', 'Fallen shards', 'num', 0.18, { min: 0, max: 0.5, step: 0.01, group: SH }),
+        P('crush', 'Crushed center', 'num', 0.6, { min: 0, max: 1, step: 0.01, group: SH }),
+        P('strength', 'Distortion', 'num', 7, { min: 0, max: 40, step: 0.25, unit: 'px', help: 'How far each shard shifts the image behind it.', group: LK }),
+        P('twist', 'Twist', 'num', 4, { min: 0, max: 40, step: 0.5, unit: '°', group: LK }), P('zoom', 'Magnify', 'num', 0.05, { min: 0, max: 0.5, step: 0.01, group: LK }),
+        P('dispersion', 'Color split', 'num', 0.6, { min: 0, max: 6, step: 0.1, unit: 'px', group: LK }), P('shade', 'Facet shading', 'num', 0.55, { min: 0, max: 1, step: 0.01, group: LK }),
+        P('glint', 'Sheen', 'num', 0.8, { min: 0, max: 3, step: 0.01, group: LK }), P('lightAngle', 'Light direction', 'angle', -45, { min: -180, max: 180, step: 1, unit: '°', group: LK }),
+        P('edge', 'Crack brightness', 'num', 0.9, { min: 0, max: 2, step: 0.01, group: LK }), P('crack', 'Crack width', 'num', 1, { min: 0.3, max: 4, step: 0.1, unit: 'px', group: LK }),
+        P('sizeEase', 'Spread curve', 'ease', 'outQuad', { group: MO }),
+        P('settle', 'Settle', 'num', 0.2, { min: 0.05, max: 1, step: 0.01, unit: 'u', help: 'How far behind the break front a shard finishes tilting.', group: MO }),
+        P('lead', 'Radial cracks lead', 'num', 0.9, { min: 0, max: 2, step: 0.01, unit: 'u', help: 'Radial cracks run this far ahead of the shards that move.', group: MO }),
+        P('fall', 'Pieces that fall', 'num', 0, { min: 0, max: 1, step: 0.01, help: 'Share of the shards that drop out after the break (1 = all). Not in loops.', group: MO }),
+        P('fallDelay', 'Fall delay', 'frame', 4, { min: 0, max: 120, help: 'Frames the broken glass holds before the first shard lets go.', group: MO }),
+        P('fallSpread', 'Fall stagger', 'frame', 16, { min: 0, max: 120, help: 'Shards let go at random over this many frames.', group: MO }),
+        P('fallTime', 'Fall time', 'frame', 14, { min: 4, max: 120, help: 'Frames for a shard to drop one frame height.', group: MO }),
+        P('fallSpin', 'Fall tumble', 'num', 60, { min: 0, max: 360, step: 1, unit: '°', group: MO }),
+        P('colorLight', 'Cracks and sheen', 'color', 'white', { group: CO }), P('colorBack', 'Behind fallen shards', 'color', 'ink', { group: CO }),
+      ],
+      glsl: `
+#define BELOW(q) texture(b_below, q)
+float shM(float m) { return m - u_spokes * floor((m + 0.5) / u_spokes); }
+// angle of radial crack m: uneven slices, one angle for the whole length so cracks run straight
+float shAng(float m) { return 2.0 * PI * (m + (h21(vec2(shM(m) + 2.0, 19.0)) - 0.5) * u_jitter * 0.8) / u_spokes; }
+// a few small shards near the impact (closed off by the next cross crack) are gone as soon as the glass breaks
+bool shMissing(float top, float sm) { return h21(vec2(top + 90.0, sm + 5.0)) <= u_missing && top >= 0.0 && top <= 2.0 && h21(vec2(top + 32.0, sm + 3.0)) <= u_rings; }
+// the glass with every shard in place
+vec4 shPane(vec2 uv) {
+  vec4 base = BELOW(uv);
+  float f = u_frame - u_start;
+  if (u_loop < 0.5 && f < 0.0) return base;
+  float t = u_loop > 0.5 ? u_phase : f / max(1.0, u_duration);
+  float heal = u_loop > 0.5 ? 1.0 - smoothstep(0.82, 1.0, t) : 1.0;
+  float front = ease(u_sizeEase, t) * (u_reach + u_settle);
+  vec2 pw = P(uv), c0 = vec2(u_cx, u_cy), d = pw - c0;
+  float r = length(d);
+  // which slice between two radial cracks
+  float an = r > 0.00001 ? atan(d.y, d.x) : 0.0;
+  if (an < 0.0) an += 2.0 * PI;
+  float m = floor(an / (2.0 * PI) * u_spokes);
+  if (an < shAng(m)) m -= 1.0; else if (an >= shAng(m + 1.0)) m += 1.0;
+  float a0 = shAng(m), a1 = shAng(m + 1.0), mid = 0.5 * (a0 + a1), sm = shM(m);
+  vec2 dir = vec2(cos(mid), sin(mid)), side = vec2(-dir.y, dir.x);
+  // nearest crack: distance, its normal pointing into this shard, and whether the break has reached it
+  float d0 = abs(d.x * sin(a0) - d.y * cos(a0)), d1 = abs(d.x * sin(a1) - d.y * cos(a1));
+  float dist = min(d0, d1);
+  vec2 nin = d0 < d1 ? vec2(-sin(a0), cos(a0)) : vec2(sin(a1), -cos(a1));
+  float on = smoothstep(0.0, 0.05, front + u_lead - r) * step(r, u_reach);
+  // cross cracks: straight, slightly slanted chords, staggered from slice to slice
+  float u = dot(d, dir), v = dot(d, side), top = -3.0, rtop = 0.0;
+  for (int i = 0; i < 48; i++) {
+    float k = float(i) - 2.0;
+    if (u_inner * pow(u_growth, k - 0.4) > 1.3 * r + 0.1) break;
+    vec2 h = h22(vec2(k + 7.0, sm + 11.0));
+    if (k > 0.0 && h21(vec2(k + 31.0, sm + 3.0)) > u_rings) continue;
+    float rho = u_inner * pow(u_growth, k + (h.x - 0.5) * u_jitter * 0.7), slope = (h.y - 0.5) * u_jitter * 0.7;
+    float g = u + slope * v - rho, dd = abs(g) / sqrt(1.0 + slope * slope);
+    if (g >= 0.0) { top = k; rtop = rho; }
+    if (dd < dist) {
+      dist = dd; nin = normalize(dir + slope * side) * (g >= 0.0 ? 1.0 : -1.0);
+      on = smoothstep(0.0, 0.05, front - rho) * step(rho, u_reach);
+    }
+  }
+  float push = clamp((front - rtop) / max(u_settle, 0.01), 0.0, 1.0) * step(rtop, u_reach) * heal;
+  on *= heal;
+  float crushed = u_crush * (1.0 - smoothstep(0.2 * u_inner, 1.4 * u_inner, r)) * smoothstep(0.0, 0.1, front) * heal;
+  if (push <= 0.0 && on <= 0.0 && crushed <= 0.0) return base;
+  vec2 h2 = h22(vec2(top + 50.0, sm + 9.0)), h3 = h22(vec2(top + 70.0, sm + 21.0));
+  vec2 tv = (h2 - 0.5) * 2.0;
+  vec2 site = c0 + dir * max(rtop * 1.3, 0.5 * u_inner);
+  float ang = (h3.x - 0.5) * 2.0 * u_twist * PI / 180.0 * push;
+  float zm = 1.0 + (h3.y - 0.5) * 2.0 * u_zoom * push;
+  vec2 q = site + rot2(ang) * (pw - site) / zm + tv * u_strength * 2.0 / u_size * push;
+  vec2 qv = (q + 1.0) * 0.5, dp = tv * u_dispersion / u_size * push;
+  // a shard near the frame's edge shows the picture mirrored back rather than a hole
+  qv = 1.0 - abs(1.0 - abs(qv));
+  vec4 c1 = BELOW(qv + dp), c2 = BELOW(qv), c3 = BELOW(qv - dp);
+  vec4 c = vec4(c1.r, c2.g, c3.b, max(c1.a, max(c2.a, c3.a)));
+  float la = u_lightAngle * PI / 180.0;
+  vec2 L = vec2(cos(la), sin(la));
+  float lean = dot(tv, L);
+  c.rgb *= 1.0 + u_shade * (lean * 0.6 + (h3.y - 0.5) * 0.5) * push;
+  // sheen: a soft band of light across the shards tilted toward the light
+  float band = 0.5 + 0.5 * sin(dot(pw - site, L) * 7.0 + h3.x * 6.0);
+  float sheen = smoothstep(0.2, 1.0, lean) * band * band * u_glint * 0.45 * push * c.a;
+  c.rgb += u_colorLight * sheen;
+  // a missing shard shows what is behind the mirror
+  float fallen = shMissing(top, sm) ? step(0.6, push) : 0.0;
+  c = mix(c, vec4(mix(u_colorBack * base.a, c.rgb, 0.12), base.a), fallen);
+  // beveled edge: lit on the side facing the light, shadowed on the other, uneven along the crack
+  float px = dist * u_size * 0.5;
+  float line = (1.0 - smoothstep(u_crack - 0.5, u_crack + 0.5, px)) * on;
+  float hair = (1.0 - smoothstep(0.2, 1.0, px)) * on;
+  float vary = smoothstep(0.3, 0.7, vnoise(pw * 4.0, vec2(4096.0)));
+  float facing = dot(nin, L);
+  c.rgb *= 1.0 - line * clamp(-facing, 0.0, 1.0) * 0.75;
+  float lit = clamp(line * clamp(facing, 0.0, 1.0) * (0.1 + 1.1 * vary) * u_edge + hair * (0.12 + 0.5 * vary) * u_edge, 0.0, 1.0);
+  // crushed glass at the point of impact
+  float crumb = smoothstep(0.42, 0.78, vnoise(pw * u_size * 0.22, vec2(4096.0)));
+  lit = max(lit, crushed * crumb);
+  c.rgb = mix(c.rgb, u_colorLight, lit);
+  return vec4(c.rgb, max(c.a, lit));
+}
+// is d (from the impact) inside the shard between radial cracks e0, e1 and cross cracks lo, hi (radius, slant)?
+bool shIn(vec2 d, vec2 e0, vec2 e1, vec2 dir, vec2 lo, vec2 hi) {
+  if (e0.x * d.y - e0.y * d.x < 0.0 || e1.x * d.y - e1.y * d.x >= 0.0) return false;
+  float u = dot(d, dir), v = d.y * dir.x - d.x * dir.y;
+  return u + lo.y * v - lo.x >= 0.0 && u + hi.y * v - hi.x < 0.0;
+}
+vec4 fx(vec2 uv) {
+  float gone = u_frame - u_start - u_duration - u_fallDelay;
+  if (u_fall <= 0.0 || u_loop > 0.5 || gone < 0.0) return shPane(uv);
+  // Walk every shard: did this pixel's shard let go, and is a falling one over it now?
+  // ponytail: all shards per pixel (7 slices x 4 for big pieces, 24 x 37 at worst); bin by column if a game needs it cheaper.
+  vec2 pw = P(uv), c0 = vec2(u_cx, u_cy), src = vec2(9.0);
+  bool hole = false;
+  for (int s = 0; s < 24; s++) {
+    float m = float(s);
+    if (m >= u_spokes) break;
+    float a0 = shAng(m), a1 = shAng(m + 1.0), mid = 0.5 * (a0 + a1);
+    vec2 e0 = vec2(cos(a0), sin(a0)), e1 = vec2(cos(a1), sin(a1)), dir = vec2(cos(mid), sin(mid));
+    vec2 lo = vec2(-9.0, 0.0);
+    float top = -3.0;
+    for (int i = 0; i < 49; i++) {
+      float k = float(i) - 2.0;
+      vec2 hi = vec2(99.0, 0.0); // past the last cross crack the shard runs to the edge
+      if (i < 48) {
+        if (k > 0.0 && h21(vec2(k + 31.0, m + 3.0)) > u_rings) continue;
+        vec2 h = h22(vec2(k + 7.0, m + 11.0));
+        hi = vec2(u_inner * pow(u_growth, k + (h.x - 0.5) * u_jitter * 0.7), (h.y - 0.5) * u_jitter * 0.7);
+      }
+      float age = gone - h21(vec2(top + 61.0, m + 43.0)) * u_fallSpread;
+      if (age >= 0.0 && h21(vec2(top + 60.0, m + 41.0)) < u_fall) {
+        if (shIn(pw - c0, e0, e1, dir, lo, hi)) hole = true;
+        float n = age / u_fallTime;
+        if (n < 2.0 && !shMissing(top, m)) {
+          vec2 h = h22(vec2(top + 62.0, m + 47.0)) - 0.5;
+          vec2 pivot = c0 + dir * 0.5 * (max(lo.x, 0.0) + min(hi.x, 1.5));
+          vec2 off = vec2(h.x * 0.5 * n, 2.0 * n * n);
+          vec2 q = pivot + rot2(-h.y * 2.0 * u_fallSpin * PI / 180.0 * n) * (pw - pivot - off);
+          if (max(abs(q.x), abs(q.y)) <= 1.0 && shIn(q - c0, e0, e1, dir, lo, hi)) src = q;
+        }
+      }
+      lo = hi; top = k;
+      if (lo.x > u_reach) break; // beyond reach the glass stays whole
+    }
+  }
+  vec4 c = shPane(uv);
+  if (hole) { float a = BELOW(uv).a; c = vec4(u_colorBack * a, a); }
+  if (src.x < 8.0) { vec4 p = shPane((src + 1.0) * 0.5); c = p + c * (1.0 - p.a); }
+  return c;
 }`,
     },
     pathlight: {

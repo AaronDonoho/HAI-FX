@@ -32,7 +32,7 @@ function sheet(frames, S) {
 // ---------------------------------------------------------------- Godot
 function godotShader(effect, layer, srcInfo) {
   const e = FX.normalizeEffect(effect), def = GPU.TYPES[layer.type], S = size(e), p = layer.params;
-  const below = !!def.readsBelow, add = layer.blend === 'add';
+  const below = FX.readsBelow(layer), add = layer.blend === 'add';
   const U = [
     `uniform float u_time = 0.0;`, `uniform float u_frame = 0.0;`, `uniform float u_phase = 0.0;`,
     `uniform float u_frames = ${f1(e.canvas.frames)};`, `uniform float u_fps = ${f1(e.canvas.fps)};`, `uniform float u_size = ${f1(S)};`,
@@ -52,7 +52,7 @@ function godotShader(effect, layer, srcInfo) {
   if (below) {
     // the layers under this one render into a transparent SubViewport; sample it in local uv
     U.push(`uniform sampler2D b_below_tex : filter_linear, repeat_disable;`);
-    body = body.replace(/texture\(b_below, /g, 'texture(b_below_tex, ');
+    body = body.replace(/\bb_below\b/g, 'b_below_tex');
   }
   const srcs = def.params.filter(x => x.type === 'source').map(x => GPU.SRC(x.key, true)).join('\n');
   // Additive: Godot's add blend multiplies color by alpha and (in transparent viewports) adds alpha*alpha.
@@ -219,7 +219,7 @@ function plan(e, engine) {
   const C = e.__consumed || new Set(); // layers frozen into a palette cycle's still: not drawn themselves
   const L = e.layers.filter(l => l.enabled && FX.TYPES[l.type] && !C.has(l.id));
   let cut = -1;
-  if (engine === 'defold') L.forEach((l, i) => { if (GPU.TYPES[l.type] && GPU.TYPES[l.type].readsBelow) cut = i; });
+  if (engine === 'defold') L.forEach((l, i) => { if (FX.readsBelow(l)) cut = i; });
   const nodes = [];
   if (cut >= 0) nodes.push({ kind: 'baked', layers: L.slice(0, cut + 1).map(l => l.id), why: 'reads the layers below (no screen texture in Defold)' });
   for (const l of L.slice(cut + 1)) {
@@ -280,7 +280,7 @@ async function exportRuntime(effect, io) {
           params.push(`shader_parameter/s_${sp.key} = ExtResource("${extId('Texture2D', `${res}/${png}`)}")`);
         }
         let local = '';
-        if (def.readsBelow) {
+        if (FX.readsBelow(l)) {
           // everything drawn so far moves into a transparent SubViewport that this layer samples
           const vpName = `Below${++vp}`;
           for (const t of tree) {

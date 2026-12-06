@@ -180,7 +180,7 @@ the engines). It catches regressions that single-effect checks miss.
   `core/fxgpu.js` (GPU layers, WebGL2 GLSL: electric, waveform [audio, sines, ECG, scope,
   elastic/slinky pulse, plucked string], water, clouds, gears, bubbles [rising, wobbling, popping], sprite
   [tint/flash/dissolve], outline [silhouette or contrast edges], shade [lighting from a sprite],
-  age [weathering], normals [normal map from a sprite], ripple and reflect [read everything below; blend `replace`], pathlight
+  age [weathering], normals [normal map from a sprite], ripple, reflect and shatter [read everything below; blend `replace`; shatter cuts it into tilting glass shards with crack lines, how a broken mirror or window distorts a background; `fall` drops the shards out of frame, leaving `colorBack`], pathlight
   [path-traced light: 2D scene with soft shadows, emissive pixels and one bounce, or 2.5D relief
   with sun, sky occlusion and a point light]). The same files run
   in the Studio and, through `tools/engine.mjs` (headless Chromium), in every tool.
@@ -191,6 +191,9 @@ the engines). It catches regressions that single-effect checks miss.
   without a new type: Ask writes them, the Studio compiles them (`FXGPU.check`) and asks once more
   with the compiler's errors, and they export like any GPU layer. The catalog prints their rules.
   Verify one with `fx.mjs runtime` before shipping: Godot is stricter than WebGL.
+  A custom shader whose code calls `below(uv)` reads the layers under it (heat haze, lenses, warps, frosted
+  glass): like the camera there is no switch (`FX.readsBelow(layer)`), its blend becomes `replace` by itself
+  (`FX.blendOf`) and Wrap is off. Defold bakes it and everything under it, as for any below-reading layer.
   **Camera** (3D, or any view from an angle): ONE camera per effect, kept on the canvas: Turn (`canvas.camYaw`),
   Tilt (`camPitch`), Spin (`camSpin`, turns over the effect, to hundredths; whole numbers loop exactly), Zoom
   (`camZoom`) and Pan (`camPanX`, `camPanY`), orthographic (45 + 35.264 is isometric, 26.565 is pixel-art 2:1).
@@ -303,7 +306,7 @@ with the preview: `contentError` (mean abs error, 0-255) and `timingSlips`.
     (`--use-gl=angle --use-angle=gl` in Chromium) when a layer looks wrong only in the artist's browser.
   - Wrap noise cells with `wrapc`, never `mod`: mod at exact multiples differs between drivers.
   - Float literals in vector constructors (`vec2(1.0, 0.0)`) and `mat2(vec2, vec2)`: Godot is strict.
-  - Read the layers below only through `texture(b_below, …)` inside `fx()` or a macro used there.
+  - Read the layers below only through the `b_below` sampler (custom shaders: `below(uv)`); export renames it.
   - Defold: sprite textures have v = 0 at the bottom (export flips), and every material sampler must be
     used by the shader or bindings shift (export keeps `texture_sampler` alive via `fx_frame.w`).
   - Godot: below-reading layers sample a transparent SubViewport holding the layers under them; additive

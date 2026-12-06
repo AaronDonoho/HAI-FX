@@ -101,7 +101,7 @@ colors and images of the other effects in the group.
 | Particles and shapes | glow, ring, sparks, debris, smoke, fire |
 | Shaders that draw | electric (lightning), waveform, water, clouds, gears, bubbles, gradient |
 | Sprites | sprite (tint, flash, dissolve), outline, shade (light from a sprite), age (wear), normals (normal map) |
-| Changes to the layers below | ripple, reflect, path-traced light, palette cycle |
+| Changes to the layers below | ripple, reflect, shatter (cracked glass or mirror), path-traced light, palette cycle, custom shaders |
 | A new look | custom shader: GLSL code that you or the AI model write, with up to four sliders and three colors |
 
 Each layer type has parameters with a default value and limits. To show all of them, use this

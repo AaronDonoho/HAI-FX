@@ -260,6 +260,16 @@
   // Does this layer's code use the effect's camera? (a custom shader that calls camOrigin, camDir, camBasis or camProject)
   const usesCamera = l => { const T = l && TYPES[l.type]; return !!(T && T.usesCamera && T.usesCamera(l.params)); };
 
+  // Does this layer see the layers under it? Some types always do; a custom shader does when its code calls below().
+  const readsBelow = l => { const T = l && TYPES[l.type]; return !!(T && (T.readsBelow || (T.codeReadsBelow && T.codeReadsBelow(l.params || {})))); };
+  // How a layer combines. A custom shader's code decides one case: reading below means it reworks ('replace'),
+  // and once it stops, a leftover 'replace' would erase everything under it, so it goes back to the type's blend.
+  function blendOf(l) {
+    const T = TYPES[l.type];
+    if (T && T.custom) return readsBelow(l) ? 'replace' : l.blend && l.blend !== 'replace' ? l.blend : T.blend;
+    return l.blend || (T ? T.blend : 'normal');
+  }
+
   // Fill in defaults and coerce; never mutates the input.
   function normalizeEffect(input) {
     const e = JSON.parse(JSON.stringify(input || {}));
@@ -272,7 +282,10 @@
       const params = {};
       for (const p of T.params) params[p.key] = l.params && l.params[p.key] !== undefined ? l.params[p.key] : p.def;
       if (!(T.usesCamera && T.usesCamera(params))) for (const p of T.params) if (p.cam) params[p.key] = p.def; // camera values count only for a layer whose code uses the camera
-      return { id: l.id, type: l.type, label: l.label || T.label, blend: l.blend || T.blend, enabled: l.enabled !== false, params };
+      const out = { id: l.id, type: l.type, label: l.label || T.label, blend: l.blend, enabled: l.enabled !== false, params };
+      if (T.custom && readsBelow(out) && 'wrap' in params) params.wrap = 0; // below() reads frame positions: a bent layer would aim wrong
+      out.blend = blendOf(out);
+      return out;
     });
     // ONE camera for the effect (canvas.camYaw…, the sliders under the preview), seen by every layer whose code uses it.
     // Older effects kept the values on the layer: the first camera layer's seed the canvas until the artist sets them.
@@ -572,7 +585,7 @@
 
   // Render every enabled layer of one frame into its own premultiplied buffer.
   // opts.sources: {id: {data, w, h}} sprite images; opts.only: layer ids to render.
-  // A layer whose type readsBelow receives the composite of the layers under it (ctx.below);
+  // A layer that readsBelow() receives the composite of the layers under it (ctx.below);
   // blend 'replace' means its output stands in for everything below it.
   function renderLayers(effectIn, frame, opts) {
     const effect = effectIn.__norm ? effectIn : normalizeEffect(effectIn);
@@ -589,7 +602,8 @@
       const T = TYPES[layer.type];
       if (!T || !RENDER[layer.type]) { missing.push(layer.type); continue; }
       const buf = new Float32Array(ctx.size * ctx.size * 4);
-      if (T.readsBelow) ctx.below = flatten(ctx.size, out, null);
+      const reads = readsBelow(layer);
+      if (reads) ctx.below = flatten(ctx.size, out, null);
       let params = layer.params;
       if (li === fz) {
         const still = frozenBelow(effect, li, opts.sources);
@@ -598,7 +612,7 @@
       }
       RENDER[layer.type](effect, layer, params, ctx, buf);
       for (let i = 3; i < buf.length; i += 4) if (buf[i] > 1) buf[i] = 1;
-      if (areaActive(layer.params)) applyArea(layer.params, ctx.size, buf, layer.blend === 'replace' ? (T.readsBelow ? ctx.below : flatten(ctx.size, out, null)) : null);
+      if (areaActive(layer.params)) applyArea(layer.params, ctx.size, buf, layer.blend === 'replace' ? (reads ? ctx.below : flatten(ctx.size, out, null)) : null);
       out.push({ id: layer.id, blend: layer.blend, buf });
     }
     const layers = opts.only ? out.filter(L => opts.only.includes(L.id)) : out;
@@ -1266,7 +1280,7 @@
   }
 
   return {
-    EASE, TYPES, ease, paramSpec, usesCamera, normalizeEffect, findSeams, registerType, evaluate, catalog, renderLayers, renderFrame, thumbStrip, flatten, exportPasses, passGroups, renderPassFrame,
+    EASE, TYPES, ease, paramSpec, usesCamera, readsBelow, blendOf, normalizeEffect, findSeams, registerType, evaluate, catalog, renderLayers, renderFrame, thumbStrip, flatten, exportPasses, passGroups, renderPassFrame,
     attribute, measure, evaluateChecks, metricValue, describeImage, compareDescriptors, diff, applyPatch, hexToRgb, rgbToHex, lum,
   };
 });

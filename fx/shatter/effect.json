@@ -1,0 +1,31 @@
+{
+  "id": "shatter",
+  "name": "Shattered mirror",
+  "seed": 7,
+  "canvas": {
+    "size": 192,
+    "pixelSize": 48,
+    "fps": 30,
+    "frames": 30,
+    "mode": "smooth",
+    "dither": true,
+    "alphaCut": 0.5,
+    "loop": false,
+    "tile": false
+  },
+  "palette": {
+    "white": "#ffffff",
+    "sky": "#1a2a4a",
+    "deep": "#0a1020",
+    "hot": "#bfe6ff",
+    "mid": "#7fb6e8"
+  },
+  "layers": [
+    { "id": "backdrop", "type": "gradient", "label": "Room", "params": { "angle": 90, "colorStart": "sky", "colorMid": "mid", "colorEnd": "deep" } },
+    { "id": "gears", "type": "gears", "label": "What the mirror shows", "params": { "speed": 0 } },
+    { "id": "shatter", "type": "shatter", "label": "Shatter", "params": { "start": 3, "duration": 14, "strength": 10 } },
+    { "id": "flash", "type": "glow", "label": "Impact", "params": { "start": 2, "duration": 6, "radiusStart": 0.06, "radiusEnd": 0.22, "colorOuter": "mid" } },
+    { "id": "dust", "type": "sparks", "label": "Glass dust", "params": { "start": 3, "count": 30, "colorStart": "white", "colorEnd": "mid", "gravity": 1.2 } }
+  ],
+  "checks": []
+}
