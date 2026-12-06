@@ -48,6 +48,9 @@ its conversation there instead of in memory).
               "remove": ["layerId"], "move": [{"id": "layerId", "position": "bottom"}]}]}
 ```
 
+A patch may also set `canvas.frames`, `fps`, `size`, `pixelSize`, `mode`, `pixelColors`, `alphaCut`, `loop`, `tile` or `dither`,
+and change part of a shader with `{"layerId.code": {"edit": [{"old": "text that occurs once", "new": "…"}]}}`.
+
 Instead of options, an answer may ask one short question (at most once per ask; the page shows the choices as
 buttons and starts again with the answer in the prompt): `{"understood": "…", "options": [], "question":
 {"text": "Isometric or top-down?", "choices": ["Isometric", "Top-down"]}}`. With `cannot` set and no options it

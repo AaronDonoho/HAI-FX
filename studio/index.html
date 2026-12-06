@@ -72,6 +72,7 @@ button:disabled { cursor: default; }
 .banner.ai { background: #221b31; }
 .tin { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 4px var(--gap); min-width: 0; width: 100%; }
 .tin:focus { border-color: var(--accent); outline: none; }
+.tin.changed { color: var(--warn); }
 textarea.tin { resize: vertical; min-height: 56px; }
 select.tin { padding: 3px var(--gap); }
 .row { display: flex; flex-wrap: wrap; gap: var(--gap); align-items: center; }
@@ -977,7 +978,8 @@ function tabEdit(body) {
   const applies = sp => !sp.cam && !(sp.when && !Object.entries(sp.when).every(([k, vals]) => vals.includes(Math.round(+l.params[k]))))
     && !(sp.ramp && +sp.key.slice(1) >= Math.round(+l.params.count || 0));
   for (const [g, specs0] of Object.entries(groups)) {
-    const specs = specs0.filter(applies);
+    const unread = l.type === 'shader' ? FXGPU.unreadSliders(l.params) : []; // sliders its code never reads would do nothing
+    const specs = specs0.filter(applies).filter(p => !unread.includes(p.key));
     if (!specs.length) continue;
     // every group folds; Code and unused common settings (Area) start folded, and a choice sticks while the layer is open
     const folded = g === 'Code' || (specs.every(p => p.common) && specs.every(p => l.params[p.key] === p.def)), fk = l.id + '|' + g;
@@ -1132,7 +1134,7 @@ function tabColors(body) {
     const hexIn = h('input', { class: 'tin mono', value: hex, 'aria-label': name + ' hex', onchange: e => setSlot(name, e.target.value) });
     pal.append(h('div', { class: 'prow' },
       h('input', { type: 'color', class: 'swatch', value: /^#[0-9a-f]{6}$/i.test(hex) ? hex : '#ff00ff', 'aria-label': name + ' color', oninput: e => { hexIn.value = e.target.value; S.cur.palette[name] = e.target.value; rerender(); }, onchange: e => setSlot(name, e.target.value) }),
-      h('span', { class: base[name] !== hex ? 'tag changed' : '', style: 'overflow:hidden;text-overflow:ellipsis', text: name }),
+      h('input', { class: 'tin' + (base[name] !== hex ? ' changed' : ''), value: name, 'aria-label': name + ' name', onchange: e => renameSlot(name, e.target.value) }),
       hexIn,
       h('button', { class: 'ibtn', title: 'Remove color', 'aria-label': 'Remove ' + name, onclick: () => removeSlot(name) }, '×')));
   }
@@ -1151,6 +1153,16 @@ function setSlot(name, val) {
   let v = String(val).trim(); if (!v.startsWith('#')) v = '#' + v;
   if (!/^#[0-9a-f]{6}$/i.test(v)) { toast('Use a 6-digit hex code like #ffcf5c'); renderTabs(); return; }
   S.cur.palette[name] = v.toLowerCase(); edited();
+}
+// Rename a color and every layer color that names it (same place in the list). No dots or spaces: patches write "palette.<name>".
+function renameSlot(name, val) {
+  const to = String(val).trim();
+  if (to === name) { renderTabs(); return; }
+  if (!/^[\w-]+$/.test(to)) { toast('Use letters, numbers, - and _ for a color name'); renderTabs(); return; }
+  if (S.cur.palette[to] !== undefined) { toast(`There is already a color named "${to}".`); renderTabs(); return; }
+  S.cur.palette = Object.fromEntries(Object.entries(S.cur.palette).map(([k, v]) => [k === name ? to : k, v]));
+  for (const l of S.cur.layers) for (const p of FX.TYPES[l.type].params) if (p.type === 'color' && (l.params[p.key] !== undefined ? l.params[p.key] : p.def) === name) l.params[p.key] = to;
+  edited();
 }
 function removeSlot(name) {
   const used = S.cur.layers.some(l => FX.TYPES[l.type].params.some(p => p.type === 'color' && l.params[p.key] === name));
@@ -1604,6 +1616,8 @@ function closeOverlay() {
 // The model in the page sees only what we send: the effect, the parameter ranges, the measurements,
 // reference captions and the ask. It answers with three patches that we validate and clamp.
 // Patches are checked against the effect they apply to (which may include layers the ask added).
+// Setup-panel limits: [min, max, whole numbers] for numbers, 'bool', or the allowed words.
+const CANVAS_SET = { frames: [4, 96, 1], fps: [6, 60, 1], size: [32, 256, 1], pixelSize: [16, 128, 1], alphaCut: [0.05, 0.95, 0], loop: 'bool', tile: 'bool', dither: 'bool', mode: ['smooth', 'pixel'], pixelColors: ['drawn', 'palette', 'free'] };
 function sanitizePatch(patch, eff, why) {
   why = why || [];
   const out = {};
@@ -1612,8 +1626,16 @@ function sanitizePatch(patch, eff, why) {
   for (const [k, v] of Object.entries(patch || {})) {
     const [head, key] = String(k).split('.');
     if (head === 'palette') continue;
+    if (head === 'canvas' && CANVAS_SET[key]) {
+      const c = CANVAS_SET[key];
+      if (c === 'bool') { if (typeof v === 'boolean') out[k] = v; else why.push(`${k}: must be true or false`); }
+      else if (typeof c[0] === 'string') { if (c.includes(v)) out[k] = v; else why.push(`${k}: must be one of ${c.join(', ')}`); }
+      else if (typeof v === 'number' && isFinite(v)) { let x = Math.min(c[1], Math.max(c[0], v)); if (c[2]) x = Math.round(x); out[k] = x; if (x !== v) why.push(`${k}: ${v} is outside ${c[0]}..${c[1]}, used ${x}`); }
+      else why.push(`${k}: must be a number`);
+      continue;
+    }
     const cam = head === 'canvas' ? FX.paramSpec('shader', key) : null; // the effect's camera: canvas.camYaw, camPitch, camSpin, camZoom, camPanX, camPanY
-    if (head === 'canvas' && !(cam && cam.cam)) { why.push(`${k}: only the camera (canvas.camYaw…) can be set on the canvas here`); continue; }
+    if (head === 'canvas' && !(cam && cam.cam)) { why.push(`${k}: canvas has no setting "${key}" (frames, fps, size, pixelSize, mode, pixelColors, alphaCut, loop, tile, dither and the camera can be set)`); continue; }
     const l = cam ? { type: 'shader' } : eff.layers.find(x => x.id === head); if (!l) { why.push(`${k}: no layer "${head}"`); continue; }
     if (key === 'enabled' && typeof v === 'boolean') { out[k] = v; continue; }
     if (key === 'blend' && ['add', 'normal'].includes(v)) { out[k] = v; continue; }
@@ -1623,7 +1645,19 @@ function sanitizePatch(patch, eff, why) {
     if (spec.type === 'ease') { if (FX.EASE[v]) out[k] = v; }
     else if (spec.type === 'color') { if (typeof v === 'string' && pal[v]) out[k] = v; else { why.push(`${k}: "${v}" is not a palette slot (add "palette.${v}": "#rrggbb")`); continue; } }
     else if (spec.type === 'source') { if (typeof v === 'string' && SRC()[v]) out[k] = v; }
-    else if (spec.type === 'code') { if (typeof v === 'string' && v.length < 12000) out[k] = v; }
+    else if (spec.type === 'code') {
+      let t = v;
+      if (v && typeof v === 'object' && Array.isArray(v.edit)) { // each "old" must occur exactly once, like a text-editor replace; one bad edit drops them all
+        t = String(l.params.code || '');
+        for (const [i, ed] of v.edit.entries()) {
+          const o = ed && typeof ed.old === 'string' ? ed.old : '', n = t.split(o).length - 1;
+          if (!o || n !== 1) { why.push(`${k}: edit ${i + 1}: "old" text ${o ? (n ? 'occurs ' + n + ' times' : 'was not found') : 'is empty'}; it must occur exactly once in the current code, so nothing was changed`); t = null; break; }
+          t = t.replace(o, () => String(ed.new == null ? '' : ed.new));
+        }
+      }
+      if (t === null) continue;
+      if (typeof t === 'string' && t.length < 12000) out[k] = t; else { why.push(`${k}: code must be text under 12000 characters`); continue; }
+    }
     else if (spec.type === 'text') { if (typeof v === 'string') out[k] = v.slice(0, 120); }
     else if (typeof v === 'number' && isFinite(v)) {
       // choice params (Wrap, Mode, Shape…) have no min/max: their range is the option list
@@ -1734,9 +1768,13 @@ function previewReport(base, option) {
   const why = [], x = applyAskOption(base, option || {}, why);
   if (!x) return { changes: [], ignored: why, note: 'This option changes nothing that the page accepts.' };
   const shaderErrors = x.effect.layers.filter(l => l.type === 'shader').map(l => [l.id, FXGPU.check(l.params.code)]).filter(e => e[1]).map(([id, m]) => `${id}: ${m}`);
+  const deadSliders = x.effect.layers.filter(l => l.type === 'shader').flatMap(l => {
+    const nm = String(l.params.names || '').split(',').map(n => n.trim());
+    return FXGPU.unreadSliders(l.params).filter(k => nm['abcd'.indexOf(k)]).map(k => `${l.id}: slider "${nm['abcd'.indexOf(k)]}" (u_${k}) is named but the code never reads u_${k}, so it does nothing: use it or drop its name`);
+  });
   const e = FX.normalizeEffect(x.effect);
   return {
-    changes: changeLines(base, x.effect), ignored: why, shaderErrors,
+    changes: changeLines(base, x.effect), ignored: why, shaderErrors, deadSliders,
     layers: e.layers.map(l => `${l.id} (${l.type}${l.blend !== FX.TYPES[l.type].blend ? ', ' + l.blend : ''})`).join(' < '),
     frames: lookFrames(e).map(f => frameLook(e, f)),
     seams: seamsOf(e).map(x => `${x.line}: ${x.strength}; drawn by ${x.drawnBy.join(', ') || 'the layers together'}`),
@@ -1792,17 +1830,18 @@ function askPrompt(ask, cx, kind) {
       '. A seam drawn by a sprite-based layer at a fixed place in its sprite comes from the sprite\'s own pixels: no setting removes it; say so in "cannot", naming the sprite and its row or column, and give options that soften it meanwhile if any.' : '',
     cx.notes.length ? 'The artist\'s open notes, pinned on frames (these come with every ask, so work on them too): ' + cx.notes.map(n => `"${String(n.text || n.tags || '').slice(0, 140)}" at frame ${n.frame}, pixel (${Math.round(n.x)}, ${Math.round(n.y)}) of ${n.size}${n.layer ? ', on layer ' + n.layer : ''}${n.hits && n.hits.length ? ' (drawn by ' + n.hits.map(x => `${x.id} ${Math.round(x.share * 100)}%`).join(', ') + ')' : ''}`).join('; ') : '',
     cx.picks && cx.picks.length ? 'Choices the artist answered since your last reply (honor their words, including why none fit): ' + cx.picks.map(p => { const o = (p.options || []).find(x => p.pick && x.key === p.pick.key); return `${p.title || 'Choice'}: ` + (p.pick && p.pick.key ? 'picked ' + p.pick.key + (o && o.label ? ` (${o.label})` : '') : 'none fit') + (p.pick && p.pick.comment ? ' — "' + String(p.pick.comment).slice(0, 160) + '"' : ''); }).join('; ') : '',
+    cx.brief ? 'The effect began as: ' + JSON.stringify(cx.brief) + (cx.history && cx.history.length ? '. Earlier asks on it, oldest first: ' + cx.history.join(' | ') : '') + '. Keep to that brief unless the new ask changes it.' : '',
     'The artist asks: ' + JSON.stringify(ask),
     groupPrompt(cx.eid),
     cx.sees || '',
     e.layers.length ? '' : 'The effect is empty: build it from scratch with added layers.',
     kind === 'build' ? 'This is the careful pass on this request' + (tried ? ' (a quick try gave ' + tried + ', which the artist did not take)' : '') + '. Take the steps you need, but show a first draft early and a fresh one every few steps: preview every option, look at it, and fix what is wrong before the final answer. Give one to three options; one excellent option beats three weak ones.'
       : 'Give three different ways to do it, from conservative to bold.',
-    'You may change parameters, add layers of any type above (e.g. sparks with negative gravity for rising particles), remove layers, and reorder them (e.g. move a layer to the bottom to make it a background). Layers can be confined to an area and gpu layers wrapped around a circle. When no layer type draws the shape or motion asked for, write a custom shader layer (type "shader", rules above): that is how new looks get made here, so do it rather than settle for a weak approximation; name its sliders in params.names.',
+    'You may change parameters, add layers of any type above (e.g. sparks with negative gravity for rising particles), remove layers, and reorder them (e.g. move a layer to the bottom to make it a background). Layers can be confined to an area and gpu layers wrapped around a circle. When no layer type draws the shape or motion asked for, write a custom shader layer (type "shader", rules above): that is how new looks get made here, so do it rather than settle for a weak approximation; name its sliders in params.names, and every named slider must be read by the code (an unread one does nothing; a layer\'s sliders sit in the artist\'s panel). To change part of an existing shader instead of sending all of it again, patch {"layerId.code": {"edit": [{"old": "text that occurs exactly once now", "new": "replacement"}]}}; send whole code only for a rewrite. You can also set the canvas the effect plays on: "canvas.frames" (4-96), "canvas.fps" (6-60), "canvas.size" (32-256, Smooth) or "canvas.pixelSize" (16-128, Pixel), "canvas.mode" ("smooth"|"pixel"), "canvas.loop" and "canvas.tile" (true|false), "canvas.pixelColors", "canvas.alphaCut". A new effect starts at 24 frames and 128 px: set what the ask needs, e.g. a turn, a camera move or a loop wants 48-96 frames and a detailed 3D look wants size 256, and loops want canvas.loop true.',
     'Decide first, before any preview: can this be done with the layer types above or a custom shader? Anything 3D or seen from an angle (rotate, tilt, isometric, top-down) is a custom shader whose code uses the camera (camOrigin, camDir or camProject: that is all it takes, there is no switch; the camera itself belongs to the whole effect and is set as canvas.camYaw, canvas.camPitch, canvas.camSpin, canvas.camZoom, canvas.camPanX, canvas.camPanY; see its rules): the view is a different projection of the thing, never a squash of a flat picture. If the current layers draw the thing flat with no camera, rebuild it with the camera, or say it cannot be done as a small change. When it cannot be done, or the ask is ambiguous in a way that changes the result (isometric or top-down; one object or the whole scene), answer at once without previewing anything: "options": [] and either "cannot" (one sentence naming the missing capability) or "question": {"text": "one short question", "choices": ["2 to 4 short answers"]}. Ask only when you cannot reasonably choose, and only once.',
     cx.asked ? 'You already asked the artist: ' + cx.asked + ' Do not ask again; give options.' : '',
     'Only if even a custom shader cannot deliver it (it would need to distort the layers below it, a model loaded from a file, or sound), also fill "cannot" with one sentence naming the missing capability so a developer can build it; still give your best approximations as options.',
-    cx.tools ? 'You have tools. preview_option applies an option exactly as the page will, renders it, and tells you what changed, what was ignored and why, shader compile errors, brightness maps of four frames, and any seams. Call it for each of your options (in one round), check the result does what the artist asked, fix what is wrong (preview again if needed), then answer. Never answer with an option you have not previewed. Every preview that works is shown to the artist at once as a draft, so work in drafts: preview a simple first option within your first two tool calls instead of thinking at length first, then improve it; after about five calls answer with the best you have rather than starting over. look_closer returns the exact pixels of a small area of one frame and which layer draws each: use it to check a seam, a note or a detail.' +
+    cx.tools ? 'You have tools. preview_option applies an option exactly as the page will, renders it, and tells you what changed, what was ignored and why, shader compile errors, named sliders the code never reads (deadSliders), brightness maps of four frames, and any seams. Call it for each of your options (in one round), check the result does what the artist asked, fix what is wrong (preview again if needed), then answer. Never answer with an option you have not previewed. Every preview that works is shown to the artist at once as a draft, so work in drafts: preview a simple first option within your first two tool calls instead of thinking at length first, then improve it; after about five calls answer with the best you have rather than starting over. look_closer returns the exact pixels of a small area of one frame and which layer draws each: use it to check a seam, a note or a detail.' +
       (cx.see ? ' see_option renders an option and returns the image itself: look at each option with it before answering.' : '') : '',
     'Reply with only JSON: {"understood": "one sentence restating the ask in concrete terms", "cannot": "" , "options": [{"label": "under 60 characters", "patch": {"layerId.param": value, "palette.slot": "#rrggbb"}, "add": [{"type": "sparks", "id": "bubbles", "label": "Bubbles", "params": {"count": 30}, "position": "top" | "bottom", "below": "layerId", "above": "layerId"}, {"type": "shader", "id": "ring", "params": {"code": "vec4 fx(vec2 uv) { ... }", "names": "Radius,Width", "a": 0.4}}], "remove": ["layerId"], "move": [{"id": "layerId", "position": "bottom"}]}, ...]}. Omit add/remove/move when unused.',
   ].filter(Boolean).join('\n\n');
@@ -1842,9 +1881,13 @@ function picksSinceReply() {
   const used = new Set(S.notes.filter(n => n.kind === 'ask' && (n.status === 'open' || n.status === 'addressed')).flatMap(n => n.picks || []));
   return S.proposals.filter(p => p.status === 'answered' && !used.has(p.id) && String((p.pick && p.pick.at) || p.t || '') > last);
 }
+// What the effect began as and what was asked before (a failed or cancelled ask too: the artist retypes it).
+const briefOf = () => { const v = S.versions.filter(x => /^New effect: /.test(x.message || '')).pop(); return v ? v.message.slice(12, 400) : ''; };
+const askHistory = () => S.notes.filter(n => n.kind === 'ask' && n.status !== 'running').sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).slice(-6)
+  .map(n => `${JSON.stringify(String(n.text).slice(0, 200))} → ${n.picked ? 'picked ' + JSON.stringify(n.pickedLabel || n.picked) : n.status === 'failed' || n.status === 'cancelled' ? 'no answer came back' : 'nothing taken'}`);
 function askContext(base) {
   return { eid: EID, items: ITEMS, name: S.cur.name || EID, cur: base, baseVersion: S.baseVersion, sources: S.sources, refs: S.refs.slice(), ref: S.sideRef || S.refs[0] || null,
-    notes: notesWaiting().slice(0, 8), picks: picksSinceReply().slice(0, 6), metrics: S.metrics ? S.metrics.summary : null, group: groupOf(EID), seams: [], sees: '', tools: false, see: false };
+    notes: notesWaiting().slice(0, 8), picks: picksSinceReply().slice(0, 6), history: askHistory(), brief: briefOf(), metrics: S.metrics ? S.metrics.summary : null, group: groupOf(EID), seams: [], sees: '', tools: false, see: false };
 }
 const who = j => (j.backend === 'builtin' ? builtinLabel() : agentLabel());
 function setJob(job, text, phase) { job.status = text; if (phase) job.phase = phase; renderJobs(); }
@@ -2150,6 +2193,7 @@ async function runAsk(again) {
         throw e;
       }
     }
+    if (job.superseded) return; // a draft was taken while the model was answering: that already closed the ask
     const { res, opts } = out;
     const cannot = res && typeof res.cannot === 'string' ? res.cannot.trim().slice(0, 400) : '';
     // One question instead of options: answering it asks again once with the answer in the ask.
@@ -2941,7 +2985,7 @@ function subscribeItems() {
   }, err => { clearTimeout(loading); banner(h('span', { text: 'Saved versions are unavailable right now (' + err.code + '). Edits stay in this tab.' })); });
 }
 // a handle for tools and tests (tools/check.mjs drives the Studio through it)
-HAIFX.studio = { S, edited, saveVersion, uploadRefs, refUrl, openSettings, openGallery, loadEffect, openCompare };
+HAIFX.studio = { S, edited, saveVersion, uploadRefs, refUrl, openSettings, openGallery, loadEffect, openCompare, sanitizePatch, previewReport, askContext, askPrompt };
 boot();
 })();
 </script>

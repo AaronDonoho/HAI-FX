@@ -41,7 +41,11 @@ then B, C…; four moments) and asks once more with that image: the model fixes 
 keeps the rest (a revised option that no longer compiles falls back to the first one; "Show now" skips
 the look). An
 option can patch params, add layers (any catalog type, at a position), remove or move layers, and
-say what it `cannot` do. The agent decides before its first preview: when a request cannot be done, or is
+say what it `cannot` do. A patch can also set the canvas (`canvas.frames`, `fps`, `size`, `pixelSize`,
+`mode`, `pixelColors`, `alphaCut`, `loop`, `tile`, `dither`, within the Setup panel's limits) and change part
+of a shader with `{"layer.code": {"edit": [{"old": "text occurring once", "new": "…"}]}}` (one bad edit drops
+them all). `preview_option` lists named shader sliders the code never reads (`deadSliders`), and the layer
+panel hides sliders its code does not read. Every ask also carries the effect's original brief and the last six asks. The agent decides before its first preview: when a request cannot be done, or is
 ambiguous in a way that changes the result (isometric or top-down?), it answers at once with `options: []`
 and either `cannot` or one `question` `{text, choices}` (the page shows the choices as buttons and asks once
 more with the answer). Every preview that works is a **draft**: the job row shows "See N drafts" while the ask
